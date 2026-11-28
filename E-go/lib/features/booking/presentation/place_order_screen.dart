@@ -1,13 +1,13 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
-import 'package:flutter_map/flutter_map.dart';
 import 'package:provider/provider.dart';
 
 import 'package:e_go/app/app_state.dart';
 import 'package:e_go/app/router.dart';
 import 'package:e_go/core/booking_stage.dart';
 import 'package:e_go/core/mock_pricing.dart';
+import 'package:e_go/core/maps/ego_map_view.dart';
 import 'package:e_go/features/booking/data/booking_repository.dart';
 import 'package:e_go/features/booking/data/vehicle_repository.dart';
 import 'package:e_go/features/booking/domain/place_order_result.dart';
@@ -31,19 +31,18 @@ import 'package:e_go/features/routing/domain/models/route_result.dart';
 /// - Dedicated fixed footer with Cash & Offers and dynamic yellow booking button
 /// - 100% preservation of existing booking state, OSRM routing, pricing model and idempotency
 class PlaceOrderScreen extends StatefulWidget {
-  const PlaceOrderScreen({super.key, this.tileProvider});
-
-  /// Injectable tile provider so widget tests do not request network tiles.
-  final TileProvider? tileProvider;
+  const PlaceOrderScreen({super.key});
 
   @override
   State<PlaceOrderScreen> createState() => _PlaceOrderScreenState();
 }
 
 class _PlaceOrderScreenState extends State<PlaceOrderScreen> {
-  final MapController _mapController = MapController();
+  final EGoMapController _mapController = EGoMapController();
   bool _placing = false;
   bool _isSheetExpanded = false;
+  String? _appliedCouponCode;
+  double _couponDiscount = 0;
 
   @override
   void initState() {
@@ -274,18 +273,40 @@ class _PlaceOrderScreenState extends State<PlaceOrderScreen> {
                       ),
                       TextButton(
                         onPressed: () {
+                          setState(() {
+                            _appliedCouponCode = 'WELCOME50';
+                            _couponDiscount = 10;
+                          });
                           Navigator.pop(ctx);
                           ScaffoldMessenger.of(context).showSnackBar(
                             const SnackBar(
-                              content: Text('Coupon WELCOME50 applied!'),
+                              content: Text('Coupon WELCOME50 applied! ₹10 off'),
                             ),
                           );
                         },
-                        child: const Text('APPLY'),
+                        child: Text(
+                          _appliedCouponCode == 'WELCOME50' ? 'APPLIED' : 'APPLY',
+                        ),
                       ),
                     ],
                   ),
                 ),
+                if (_appliedCouponCode != null) ...[
+                  const SizedBox(height: 8),
+                  Align(
+                    alignment: Alignment.centerRight,
+                    child: TextButton(
+                      onPressed: () {
+                        setState(() {
+                          _appliedCouponCode = null;
+                          _couponDiscount = 0;
+                        });
+                        Navigator.pop(ctx);
+                      },
+                      child: const Text('Remove coupon'),
+                    ),
+                  ),
+                ],
                 const SizedBox(height: 16),
               ],
             ),
@@ -301,7 +322,7 @@ class _PlaceOrderScreenState extends State<PlaceOrderScreen> {
       case VehicleType.bike:
         return 'Book Bike';
       case VehicleType.toto:
-        return 'Book Toto';
+        return 'Book E-Rickshaw';
     }
   }
 
@@ -315,10 +336,10 @@ class _PlaceOrderScreenState extends State<PlaceOrderScreen> {
 
     final vehicles = <VehicleOption>[
       ...appState.availableVehicles
-          .where((vehicle) => vehicle.type == VehicleType.toto)
+          .where((vehicle) => vehicle.type == VehicleType.bike)
           .take(1),
       ...appState.availableVehicles
-          .where((vehicle) => vehicle.type == VehicleType.bike)
+          .where((vehicle) => vehicle.type == VehicleType.toto)
           .take(1),
     ];
 
@@ -349,7 +370,6 @@ class _PlaceOrderScreenState extends State<PlaceOrderScreen> {
                 // ── LAYER 1: ISOLATED FULL-SCREEN INTERACTIVE MAP ──────────────
                 Positioned.fill(
                   child: _IsolatedMapBackground(
-                    tileProvider: widget.tileProvider,
                     bottomPadding: collapsedSheetHeight,
                     mapController: _mapController,
                   ),
@@ -365,25 +385,28 @@ class _PlaceOrderScreenState extends State<PlaceOrderScreen> {
                         horizontal: 16,
                         vertical: 10,
                       ),
-                      child: Material(
-                        color: Colors.white,
-                        shape: const CircleBorder(),
-                        elevation: 3,
-                        shadowColor:
-                            const Color(0xFF142B45).withValues(alpha: 0.18),
-                        child: InkWell(
-                          customBorder: const CircleBorder(),
-                          onTap: isPlacing
-                              ? null
-                              : () => Navigator.maybePop(context),
-                          child: Container(
-                            width: 44,
-                            height: 44,
-                            alignment: Alignment.center,
-                            child: const Icon(
-                              Icons.arrow_back,
-                              color: Color(0xFF142B45),
-                              size: 22,
+                      child: Tooltip(
+                        message: 'Back',
+                        child: Material(
+                          color: Colors.white,
+                          shape: const CircleBorder(),
+                          elevation: 3,
+                          shadowColor:
+                              const Color(0xFF142B45).withValues(alpha: 0.18),
+                          child: InkWell(
+                            customBorder: const CircleBorder(),
+                            onTap: isPlacing
+                                ? null
+                                : () => Navigator.maybePop(context),
+                            child: Container(
+                              width: 44,
+                              height: 44,
+                              alignment: Alignment.center,
+                              child: const Icon(
+                                Icons.arrow_back,
+                                color: Color(0xFF142B45),
+                                size: 22,
+                              ),
                             ),
                           ),
                         ),
@@ -444,6 +467,7 @@ class _PlaceOrderScreenState extends State<PlaceOrderScreen> {
                       children: [
                         // 1. Drag Handle
                         GestureDetector(
+                          key: const ValueKey('place-order-sheet-handle'),
                           behavior: HitTestBehavior.opaque,
                           onVerticalDragEnd: (details) {
                             if (details.primaryVelocity != null) {
@@ -566,6 +590,13 @@ class _PlaceOrderScreenState extends State<PlaceOrderScreen> {
                                         isSelected:
                                             selected?.type == vehicle.type,
                                         fareReady: fareReady,
+                                        arrivalMinutesOverride: appState
+                                            .estimatedArrivalMinutes(
+                                              vehicle.type,
+                                            ),
+                                        tripMinutesEstimate:
+                                            appState.currentRoute?.durationMinutes,
+                                        discountAmount: _couponDiscount,
                                         onTap: () =>
                                             appState.selectVehicle(vehicle),
                                         onInfoTap: () => FareBreakdownSheet.show(
@@ -577,12 +608,8 @@ class _PlaceOrderScreenState extends State<PlaceOrderScreen> {
                                   ),
                                 ],
 
-                                // Demo notice banner
-                                const SizedBox(height: 6),
-                                const _DemoNotice(),
-
-                                // Generous breathing room
-                                const SizedBox(height: 28),
+                                // Breathing room before the booking footer
+                                const SizedBox(height: 12),
                               ],
                             ),
                           ),
@@ -597,6 +624,7 @@ class _PlaceOrderScreenState extends State<PlaceOrderScreen> {
                           canBook: canPlace,
                           isSubmitting: isPlacing,
                           ctaLabel: ctaLabel,
+                          appliedCouponCode: _appliedCouponCode,
                         ),
                       ],
                     ),
@@ -615,14 +643,12 @@ class _PlaceOrderScreenState extends State<PlaceOrderScreen> {
 /// This prevents unnecessary FlutterMap repaints during vehicle selection and payment modal toggles.
 class _IsolatedMapBackground extends StatelessWidget {
   const _IsolatedMapBackground({
-    required this.tileProvider,
     required this.bottomPadding,
     required this.mapController,
   });
 
-  final TileProvider? tileProvider;
   final double bottomPadding;
-  final MapController mapController;
+  final EGoMapController mapController;
 
   @override
   Widget build(BuildContext context) {
@@ -640,16 +666,36 @@ class _IsolatedMapBackground extends StatelessWidget {
       (s) => s.isRouteLoading,
     );
 
+    final drivers = context.select<AppState, List<EGoVehicleMarker>>(
+      (s) => [
+        for (final d in s.nearbyDrivers)
+          EGoVehicleMarker(
+            id: d.id,
+            coordinate: d.coordinate,
+            headingDegrees: d.headingDegrees,
+            kind: d.vehicleType == VehicleType.toto
+                ? EGoVehicleMarkerKind.toto
+                : EGoVehicleMarkerKind.bike,
+          ),
+      ],
+    );
+
     if (pickup != null && destination != null) {
       return PlaceOrderMapSummary(
         pickup: pickup,
         destination: destination,
         route: route,
         isRouteLoading: isRouteLoading,
+        vehicles: drivers,
         onRetryRoute: () => unawaited(
           context.read<AppState>().calculateRoute(force: true),
         ),
-        tileProvider: tileProvider,
+        onEditPickup: () {
+          Navigator.pushNamed(context, EGoRouter.locationSelection);
+        },
+        onEditDestination: () {
+          Navigator.pushNamed(context, EGoRouter.locationSelection);
+        },
         bottomPadding: bottomPadding,
         mapController: mapController,
       );
@@ -790,43 +836,6 @@ class _LoadingVehicles extends StatelessWidget {
               fontSize: 13,
               fontWeight: FontWeight.w500,
               color: Color(0xFF64748B),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _DemoNotice extends StatelessWidget {
-  const _DemoNotice();
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-      decoration: BoxDecoration(
-        color: const Color(0xFFFEF3C7).withValues(alpha: 0.6),
-        borderRadius: BorderRadius.circular(10),
-        border: Border.all(color: const Color(0xFFFDE68A)),
-      ),
-      child: const Row(
-        children: [
-          Icon(
-            Icons.info_outline,
-            color: Color(0xFF92400E),
-            size: 16,
-          ),
-          SizedBox(width: 8),
-          Expanded(
-            child: Text(
-              'Demo mode: Deterministic road routing and preview fares.',
-              style: TextStyle(
-                fontFamily: 'Inter',
-                fontSize: 11,
-                fontWeight: FontWeight.w500,
-                color: Color(0xFF92400E),
-              ),
             ),
           ),
         ],

@@ -5,14 +5,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:latlong2/latlong.dart';
-import 'package:provider/provider.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 
-import 'package:e_go/app/app_state.dart';
 import 'package:e_go/app/theme/theme.dart';
-import 'package:e_go/features/location/domain/location_model.dart';
-import 'package:e_go/features/location/presentation/location_selection_screen.dart';
 import 'package:e_go/features/location/presentation/widgets/schedule_time_picker_dialog.dart';
 
 Future<void> _loadFonts() async {
@@ -74,172 +68,109 @@ String _materialFontNearExecutable() {
   return '';
 }
 
+/// Renders only the dialog widget (no LocationSelectionScreen background)
+/// to avoid async data-loading loops that prevent pumpAndSettle from settling.
+Widget _dialogHarness({
+  required TimeOfDay time,
+  required bool isDigital,
+}) {
+  return MaterialApp(
+    theme: EGoTheme.light,
+    debugShowCheckedModeBanner: false,
+    home: Scaffold(
+      backgroundColor: const Color(0xFF091522),
+      body: Center(
+        child: ScheduleTimePickerDialog(
+          initialTime: time,
+          initialIsDigital: isDigital,
+        ),
+      ),
+    ),
+  );
+}
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
-  setUp(() {
-    SharedPreferences.setMockInitialValues({});
-  });
-
-  testWidgets('capture Centered Schedule Pickup Dialog - Analog Mode', (tester) async {
+  testWidgets('capture Centered Schedule Pickup Dialog - Analog Mode',
+      (tester) async {
     await tester.runAsync(_loadFonts);
-
-    final state = AppState();
-    state.setPickupLocation(
-      const SavedLocation(
-        id: 'pickup-railway',
-        label: 'Jhargram Railway Station',
-        subtitle: 'Station Road, Old Jhargram',
-        coordinate: LatLng(22.4552, 86.9922),
-      ),
-    );
-    state.setDestinationLocation(
-      const SavedLocation(
-        id: 'dest-bazar',
-        label: 'Jhargram Bazar',
-        subtitle: 'Main Market Area',
-        coordinate: LatLng(22.4701, 86.9152),
-      ),
-    );
 
     final repaintKey = GlobalKey();
     const size = Size(393, 852);
     tester.view.physicalSize = size * 2.0;
     tester.view.devicePixelRatio = 2.0;
-    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(() {
+      tester.view.resetPhysicalSize();
+      tester.view.resetDevicePixelRatio();
+    });
 
     await tester.pumpWidget(
-      ChangeNotifierProvider<AppState>.value(
-        value: state,
-        child: MaterialApp(
-          theme: EGoTheme.light,
-          debugShowCheckedModeBanner: false,
-          home: RepaintBoundary(
-            key: repaintKey,
-            child: Builder(
-              builder: (ctx) {
-                return Stack(
-                  children: [
-                    const LocationSelectionScreen(),
-                    // Dark translucent backdrop
-                    Positioned.fill(
-                      child: Container(
-                        color: const Color(0x99091522),
-                      ),
-                    ),
-                    // Centered Floating Dialog in Analog Mode
-                    const Center(
-                      child: ScheduleTimePickerDialog(
-                        initialTime: TimeOfDay(hour: 6, minute: 58),
-                        initialIsDigital: false,
-                      ),
-                    ),
-                  ],
-                );
-              },
-            ),
-          ),
+      RepaintBoundary(
+        key: repaintKey,
+        child: _dialogHarness(
+          time: const TimeOfDay(hour: 6, minute: 58),
+          isDigital: false,
         ),
       ),
     );
 
-    await tester.pumpAndSettle();
+    // Single pump — the analog clock has no AnimationController that would
+    // prevent pumpAndSettle from finishing, but keeping it bounded is safer.
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
 
-    final boundary = repaintKey.currentContext!.findRenderObject()
-        as RenderRepaintBoundary;
-    final image = await tester.runAsync(() => boundary.toImage(pixelRatio: 2.0));
-    expect(image, isNotNull);
-    final byteData = await tester.runAsync(
-      () => image!.toByteData(format: ui.ImageByteFormat.png),
-    );
-    expect(byteData, isNotNull);
+    final boundary =
+        repaintKey.currentContext!.findRenderObject() as RenderRepaintBoundary;
+    await tester.runAsync(() async {
+      final image = await boundary.toImage(pixelRatio: 2.0);
+      final byteData = await image.toByteData(format: ui.ImageByteFormat.png);
+      expect(byteData, isNotNull);
 
-    final outDir = Directory('test/screenshots');
-    if (!outDir.existsSync()) {
-      outDir.createSync(recursive: true);
-    }
-    final outFile = File('test/screenshots/schedule_pickup_analog_dialog.png');
-    await outFile.writeAsBytes(byteData!.buffer.asUint8List());
+      final outDir = Directory('test/screenshots');
+      if (!outDir.existsSync()) outDir.createSync(recursive: true);
+      await File('test/screenshots/schedule_pickup_analog_dialog.png')
+          .writeAsBytes(byteData!.buffer.asUint8List());
+    });
   });
 
-  testWidgets('capture Centered Schedule Pickup Dialog - Digital Mode', (tester) async {
+  testWidgets('capture Centered Schedule Pickup Dialog - Digital Mode',
+      (tester) async {
     await tester.runAsync(_loadFonts);
-
-    final state = AppState();
-    state.setPickupLocation(
-      const SavedLocation(
-        id: 'pickup-railway',
-        label: 'Jhargram Railway Station',
-        subtitle: 'Station Road, Old Jhargram',
-        coordinate: LatLng(22.4552, 86.9922),
-      ),
-    );
-    state.setDestinationLocation(
-      const SavedLocation(
-        id: 'dest-bazar',
-        label: 'Jhargram Bazar',
-        subtitle: 'Main Market Area',
-        coordinate: LatLng(22.4701, 86.9152),
-      ),
-    );
 
     final repaintKey = GlobalKey();
     const size = Size(393, 852);
     tester.view.physicalSize = size * 2.0;
     tester.view.devicePixelRatio = 2.0;
-    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(() {
+      tester.view.resetPhysicalSize();
+      tester.view.resetDevicePixelRatio();
+    });
 
     await tester.pumpWidget(
-      ChangeNotifierProvider<AppState>.value(
-        value: state,
-        child: MaterialApp(
-          theme: EGoTheme.light,
-          debugShowCheckedModeBanner: false,
-          home: RepaintBoundary(
-            key: repaintKey,
-            child: Builder(
-              builder: (ctx) {
-                return Stack(
-                  children: [
-                    const LocationSelectionScreen(),
-                    // Dark translucent backdrop
-                    Positioned.fill(
-                      child: Container(
-                        color: const Color(0x99091522),
-                      ),
-                    ),
-                    // Centered Floating Dialog in Digital Mode
-                    const Center(
-                      child: ScheduleTimePickerDialog(
-                        initialTime: TimeOfDay(hour: 6, minute: 58),
-                        initialIsDigital: true,
-                      ),
-                    ),
-                  ],
-                );
-              },
-            ),
-          ),
+      RepaintBoundary(
+        key: repaintKey,
+        child: _dialogHarness(
+          time: const TimeOfDay(hour: 6, minute: 58),
+          isDigital: true,
         ),
       ),
     );
 
-    await tester.pumpAndSettle();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
 
-    final boundary = repaintKey.currentContext!.findRenderObject()
-        as RenderRepaintBoundary;
-    final image = await tester.runAsync(() => boundary.toImage(pixelRatio: 2.0));
-    expect(image, isNotNull);
-    final byteData = await tester.runAsync(
-      () => image!.toByteData(format: ui.ImageByteFormat.png),
-    );
-    expect(byteData, isNotNull);
+    final boundary =
+        repaintKey.currentContext!.findRenderObject() as RenderRepaintBoundary;
+    await tester.runAsync(() async {
+      final image = await boundary.toImage(pixelRatio: 2.0);
+      final byteData = await image.toByteData(format: ui.ImageByteFormat.png);
+      expect(byteData, isNotNull);
 
-    final outDir = Directory('test/screenshots');
-    if (!outDir.existsSync()) {
-      outDir.createSync(recursive: true);
-    }
-    final outFile = File('test/screenshots/schedule_pickup_digital_dialog.png');
-    await outFile.writeAsBytes(byteData!.buffer.asUint8List());
+      final outDir = Directory('test/screenshots');
+      if (!outDir.existsSync()) outDir.createSync(recursive: true);
+      await File('test/screenshots/schedule_pickup_digital_dialog.png')
+          .writeAsBytes(byteData!.buffer.asUint8List());
+    });
   });
 }

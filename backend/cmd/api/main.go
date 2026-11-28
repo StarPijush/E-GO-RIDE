@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/ego/e-go/backend/internal/config"
+	"github.com/ego/e-go/backend/internal/modules/profile"
 	"github.com/ego/e-go/backend/internal/platform/database"
 	"github.com/ego/e-go/backend/internal/platform/supabase"
 	"github.com/ego/e-go/backend/internal/server"
@@ -47,7 +48,7 @@ func run() error {
 	}
 	defer verifier.Close()
 
-	handler := server.NewRouter(cfg, pool, logger)
+	handler := server.NewRouter(cfg, pool, verifier, profile.NewHandler(pool), logger)
 	apiServer := &http.Server{
 		Addr:              ":" + cfg.Port,
 		Handler:           handler,

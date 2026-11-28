@@ -23,6 +23,7 @@ class RideRecord {
     this.completedAt,
     this.rating,
     this.ratingComment,
+    this.ratingTags = const [],
     this.paymentMethod = PaymentMethod.cash,
     this.tripId,
   });
@@ -38,6 +39,7 @@ class RideRecord {
   final DateTime? completedAt;
   final int? rating; // 1-5
   final String? ratingComment;
+  final List<String> ratingTags;
   final PaymentMethod paymentMethod;
   final String? tripId;
 
@@ -62,6 +64,7 @@ class RideRecord {
     DateTime? completedAt,
     int? rating,
     String? ratingComment,
+    List<String>? ratingTags,
     PaymentMethod? paymentMethod,
     String? tripId,
   }) {
@@ -77,6 +80,7 @@ class RideRecord {
       completedAt: completedAt ?? this.completedAt,
       rating: rating ?? this.rating,
       ratingComment: ratingComment ?? this.ratingComment,
+      ratingTags: ratingTags ?? this.ratingTags,
       paymentMethod: paymentMethod ?? this.paymentMethod,
       tripId: tripId ?? this.tripId,
     );

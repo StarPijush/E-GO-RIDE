@@ -24,6 +24,7 @@ class ReviewBookingFooter extends StatelessWidget {
     required this.canBook,
     required this.isSubmitting,
     this.ctaLabel = 'Book your ride',
+    this.appliedCouponCode,
   });
 
   final PaymentMethod paymentMethod;
@@ -33,6 +34,7 @@ class ReviewBookingFooter extends StatelessWidget {
   final bool canBook;
   final bool isSubmitting;
   final String ctaLabel;
+  final String? appliedCouponCode;
 
   String get _paymentName {
     switch (paymentMethod) {
@@ -184,14 +186,18 @@ class ReviewBookingFooter extends StatelessWidget {
                                       ),
                                     ),
                                     const SizedBox(width: 8),
-                                    const Expanded(
+                                    Expanded(
                                       child: Text(
-                                        'Offers & Coupons',
+                                        appliedCouponCode != null
+                                            ? '$appliedCouponCode (-₹10)'
+                                            : 'Offers & Coupons',
                                         style: TextStyle(
                                           fontFamily: 'Manrope',
                                           fontSize: 14,
                                           fontWeight: FontWeight.w700,
-                                          color: Color(0xFF142B45),
+                                          color: appliedCouponCode != null
+                                              ? const Color(0xFF0D8364)
+                                              : const Color(0xFF142B45),
                                         ),
                                         maxLines: 1,
                                         overflow: TextOverflow.ellipsis,

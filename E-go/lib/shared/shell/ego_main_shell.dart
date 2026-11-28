@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:flutter_map/flutter_map.dart';
 import 'package:e_go/features/home/presentation/home_screen.dart';
 import 'package:e_go/features/rides/presentation/screens/my_rides_screen.dart';
 import 'package:e_go/features/safety/presentation/screens/safety_screen.dart';
@@ -14,14 +13,11 @@ import 'package:e_go/shared/widgets/ego_gooey_bottom_navigation.dart';
 /// Child screens are pushed onto the root Navigator, automatically hiding
 /// the bottom navigation bar and restoring it upon popping.
 class EGoMainShell extends StatefulWidget {
-  const EGoMainShell({super.key, this.initialIndex = 0, this.tileProvider});
+  const EGoMainShell({super.key, this.initialIndex = 0});
 
   /// The destination index to show when mounting the shell.
   /// 0: Home, 1: Rides, 2: Safety, 3: Account
   final int initialIndex;
-
-  /// Injectable map tiles for tests; production uses the default provider.
-  final TileProvider? tileProvider;
 
   /// Retrieves the nearest [EGoMainShellState] ancestor if available.
   static EGoMainShellState? of(BuildContext context) {
@@ -83,7 +79,7 @@ class EGoMainShellState extends State<EGoMainShell> {
         child: IndexedStack(
           index: _currentIndex,
           children: [
-            EGoHomeScreen(tileProvider: widget.tileProvider),
+            EGoHomeScreen(),
             const MyRidesScreen(),
             const SafetyScreen(),
             const ProfileScreen(),

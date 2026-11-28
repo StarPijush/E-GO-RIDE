@@ -74,7 +74,6 @@ class _AuthTextFieldState extends State<AuthTextField> {
     Color containerBg = EGoColors.surface;
     Color borderColor = EGoColors.outlineVariant;
     double borderWidth = 1.5;
-    List<BoxShadow> shadows = [];
 
     if (hasError) {
       containerBg = EGoColors.errorLight;
@@ -83,13 +82,6 @@ class _AuthTextFieldState extends State<AuthTextField> {
     } else if (_isFocused) {
       borderColor = EGoColors.brandNavy;
       borderWidth = 2.0;
-      shadows = const [
-        BoxShadow(
-          color: EGoColors.brandPrimaryHalo,
-          blurRadius: 0,
-          spreadRadius: 3,
-        ),
-      ];
     }
 
     return Column(
@@ -147,7 +139,6 @@ class _AuthTextFieldState extends State<AuthTextField> {
             color: containerBg,
             borderRadius: BorderRadius.circular(16.0),
             border: Border.all(color: borderColor, width: borderWidth),
-            boxShadow: shadows,
           ),
           padding: const EdgeInsets.symmetric(horizontal: 16.0),
           child: Row(

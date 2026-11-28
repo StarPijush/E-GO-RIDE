@@ -5,15 +5,19 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:e_go/app/app_state.dart';
 import 'package:e_go/app/theme/index.dart';
+import 'package:e_go/core/maps/ego_map_view.dart';
 import 'package:e_go/features/booking/presentation/vehicle_selection_screen.dart';
 import 'package:e_go/features/booking/presentation/fare_details_screen.dart';
 import 'package:e_go/features/booking/presentation/booking_confirmation_screen.dart';
 import 'package:e_go/features/booking/presentation/searching_driver_screen.dart';
+import 'package:e_go/features/booking/presentation/driver_assigned_screen.dart';
+import 'package:e_go/features/booking/presentation/ride_tracking_screen.dart';
 import 'package:e_go/features/booking/presentation/trip_completed_screen.dart';
 import 'package:e_go/features/booking/presentation/ride_rating_screen.dart';
 import 'package:e_go/features/rides/presentation/my_rides_screen.dart';
 import 'package:e_go/features/account/presentation/profile_screen.dart';
 import 'package:e_go/features/location/domain/location_model.dart';
+import 'package:e_go/mock_data/mock_data.dart';
 
 Widget _buildTestWidget(Widget child, AppState appState) {
   return ChangeNotifierProvider<AppState>.value(
@@ -35,7 +39,7 @@ void main() {
         id: 'p-test',
         label: 'Jhargram Station',
         subtitle: 'Station Road',
-        coordinate: LatLng(22.4529, 86.9003),
+        coordinate: MockData.mockCurrentLocation,
       ),
     );
     appState.setDestinationLocation(
@@ -131,6 +135,64 @@ void main() {
       await tester.pumpWidget(const SizedBox());
     });
 
+    testWidgets('DriverAssignedScreen displays driver summary card', (
+      tester,
+    ) async {
+      await tester.runAsync(() async {
+        await appState.proceedToVehicleSelection();
+        appState.selectVehicle(appState.availableVehicles.first);
+        appState.proceedToConfirmation();
+        await appState.confirmBooking();
+      });
+
+      await tester.pumpWidget(
+        _buildTestWidget(const DriverAssignedScreen(), appState),
+      );
+      await tester.pump();
+
+      expect(find.text('Driver assigned'), findsOneWidget);
+      expect(find.text('Your driver is on the way!'), findsOneWidget);
+      expect(find.text(appState.assignedDriver!.name), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox());
+    });
+
+    testWidgets(
+      'RideTrackingScreen renders MapLibre map, driver panel, and progress',
+      (tester) async {
+        await tester.runAsync(() async {
+          await appState.proceedToVehicleSelection();
+          appState.selectVehicle(appState.availableVehicles.first);
+          appState.proceedToConfirmation();
+          await appState.confirmBooking();
+          await appState.driverStartsArriving();
+        });
+
+        await tester.pumpWidget(
+          _buildTestWidget(const RideTrackingScreen(), appState),
+        );
+        await tester.pump();
+
+        expect(find.byType(EGoMapView), findsOneWidget);
+        expect(find.textContaining('Driver arriving'), findsOneWidget);
+        expect(find.byTooltip('Follow driver'), findsOneWidget);
+        expect(find.text(appState.assignedDriver!.name), findsOneWidget);
+        expect(find.text('Jhargram Bazar'), findsOneWidget);
+
+        // Advance simulation through arrival (45% = 9 ticks of 2s = 18s)
+        for (var i = 0; i < 9; i++) {
+          await tester.pump(const Duration(seconds: 2));
+        }
+        expect(find.textContaining('Driver arrived'), findsOneWidget);
+
+        // Toggle follow driver button off via map drag simulation or tap
+        await tester.tap(find.byTooltip('Follow driver'));
+        await tester.pump();
+
+        await tester.pumpWidget(const SizedBox());
+      },
+    );
+
     testWidgets('TripCompletedScreen displays trip summary and rate action', (
       tester,
     ) async {
@@ -146,7 +208,7 @@ void main() {
 
       expect(find.text("You've arrived!"), findsOneWidget);
       expect(find.text('Rate your ride'), findsOneWidget);
-      expect(find.text('Done'), findsOneWidget);
+      expect(find.text('Back to home'), findsOneWidget);
     });
 
     testWidgets('RideRatingScreen renders stars and tag selection', (

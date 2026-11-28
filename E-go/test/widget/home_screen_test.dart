@@ -14,8 +14,6 @@ import 'package:e_go/features/home/presentation/widgets/popular_destination_card
 import 'package:e_go/features/home/presentation/widgets/recent_destination_card.dart';
 import 'package:e_go/features/location/domain/location_model.dart';
 
-import '../helpers/test_tile_provider.dart';
-
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
@@ -43,7 +41,7 @@ void main() {
         value: appState,
         child: MaterialApp(
           theme: EGoTheme.light,
-          home: EGoHomeScreen(tileProvider: TestTileProvider()),
+          home: EGoHomeScreen(),
         ),
       ),
     );
@@ -84,12 +82,50 @@ void main() {
         value: appState,
         child: MaterialApp(
           theme: EGoTheme.light,
-          home: EGoHomeScreen(tileProvider: TestTileProvider()),
+          home: EGoHomeScreen(),
         ),
       ),
     );
     await tester.pumpAndSettle();
     expect(find.byType(HomeCurrentLocationMarker), findsNothing);
+  });
+
+  testWidgets('popular destination cards fit common mobile viewport sizes', (
+    tester,
+  ) async {
+    const sizes = [
+      Size(320, 568),
+      Size(360, 800),
+      Size(375, 812),
+      Size(393, 852),
+      Size(412, 915),
+      Size(430, 932),
+    ];
+    final appState = AppState();
+
+    for (final size in sizes) {
+      tester.view.physicalSize = size;
+      tester.view.devicePixelRatio = 1;
+      await tester.pumpWidget(
+        ChangeNotifierProvider<AppState>.value(
+          value: appState,
+          child: MaterialApp(
+            theme: EGoTheme.light,
+            home: EGoHomeScreen(),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.byType(PopularDestinationCard), findsNWidgets(4));
+      expect(find.byType(Image), findsNWidgets(4));
+      expect(tester.takeException(), isNull, reason: 'Viewport $size');
+    }
+
+    addTearDown(() {
+      tester.view.resetPhysicalSize();
+      tester.view.resetDevicePixelRatio();
+    });
   });
 
   testWidgets('each popular destination updates booking state correctly', (
@@ -108,7 +144,7 @@ void main() {
         value: appState,
         child: MaterialApp(
           theme: EGoTheme.light,
-          home: EGoHomeScreen(tileProvider: TestTileProvider()),
+          home: EGoHomeScreen(),
           onGenerateRoute: (settings) => MaterialPageRoute(
             builder: (_) => const Scaffold(body: Text('Route Target')),
           ),
@@ -118,6 +154,7 @@ void main() {
     await tester.pumpAndSettle();
 
     // Verify tap on Jhargram Palace
+    await tester.ensureVisible(find.text('Jhargram Palace'));
     await tester.tap(find.text('Jhargram Palace'));
     await tester.pumpAndSettle();
 

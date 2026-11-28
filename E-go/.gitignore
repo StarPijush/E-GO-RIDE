@@ -1,6 +1,11 @@
 # E-go Flutter App — Project-specific .gitignore
 # Most patterns are handled in the root .gitignore
 
+# Local runtime configuration. Keep the safe template in version control.
+.env
+.env.*
+!.env.example
+
 # Flutter/Dart specific
 **/doc/api/
 **/ios/Flutter/.last_build_id

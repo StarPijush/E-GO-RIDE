@@ -31,8 +31,6 @@ import 'package:e_go/features/rides/presentation/screens/my_rides_screen.dart';
 import 'package:e_go/features/safety/presentation/screens/safety_screen.dart';
 import 'package:e_go/features/support/presentation/help_support_screen.dart';
 
-import '../helpers/test_tile_provider.dart';
-
 class _ScreenScenario {
   const _ScreenScenario({
     required this.slug,
@@ -52,7 +50,7 @@ class _ScreenScenario {
 final List<_ScreenScenario> _scenarios = [
   _ScreenScenario(
     slug: 'home',
-    screen: () => EGoMainShell(tileProvider: TestTileProvider()),
+    screen: () => EGoMainShell(),
     settle: false,
     seedRoute: false,
   ),
@@ -64,13 +62,12 @@ final List<_ScreenScenario> _scenarios = [
     slug: 'map_selection',
     screen: () => MapLocationPickerScreen(
       target: LocationSelectionTarget.destination,
-      tileProvider: TestTileProvider(),
     ),
     settle: false,
   ),
   _ScreenScenario(
     slug: 'place_order',
-    screen: () => PlaceOrderScreen(tileProvider: TestTileProvider()),
+    screen: () => PlaceOrderScreen(),
     prepare: (state) async {
       await state.prepareVehicleSelection();
       if (state.availableVehicles.isNotEmpty) {

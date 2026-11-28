@@ -17,23 +17,23 @@ class SavedPlacesStore {
   Future<SharedPreferences> _prefs() async =>
       _preferences ?? await SharedPreferences.getInstance();
 
-  /// Canonical defaults matching Reference Set B
+  /// Canonical defaults anchored to Jhargram town
   static List<SavedPlace> get defaultSavedPlaces => const [
         SavedPlace(
           id: 'home',
           label: 'Home',
-          address: 'Ward 8, Kadamkanan, Jhargram',
+          address: 'Chandipur / Nutandihi, Jhargram',
           icon: Icons.home,
           type: SavedPlaceType.home,
-          coordinate: LatLng(22.4580, 86.9080),
+          coordinate: LatLng(22.4510, 86.9850),
         ),
         SavedPlace(
           id: 'work',
           label: 'Work',
-          address: 'Jhargram Court Complex, DM Office Rd',
+          address: 'Panchmatha More, Central Bus Stand',
           icon: Icons.work,
           type: SavedPlaceType.work,
-          coordinate: LatLng(22.4510, 86.8990),
+          coordinate: LatLng(22.4508, 86.9936),
         ),
         SavedPlace(
           id: 'station',
@@ -41,7 +41,7 @@ class SavedPlacesStore {
           address: 'Station Road, SER Zone',
           icon: Icons.star,
           type: SavedPlaceType.other,
-          coordinate: LatLng(22.4529, 86.9003),
+          coordinate: LatLng(22.4544, 86.9982),
         ),
       ];
 

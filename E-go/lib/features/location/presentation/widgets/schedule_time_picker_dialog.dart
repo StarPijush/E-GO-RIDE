@@ -206,13 +206,17 @@ class _ScheduleTimePickerDialogState extends State<ScheduleTimePickerDialog> {
                             color: _navy,
                           ),
                           const SizedBox(width: 6.0),
-                          Text(
-                            _isDigitalMode ? 'Switch to analog clock' : 'Switch to digital input',
-                            style: const TextStyle(
-                              fontFamily: 'Inter',
-                              fontSize: 12.0,
-                              fontWeight: FontWeight.w600,
-                              color: _slate,
+                          Flexible(
+                            child: Text(
+                              _isDigitalMode ? 'Switch to analog clock' : 'Switch to digital input',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                fontFamily: 'Inter',
+                                fontSize: 12.0,
+                                fontWeight: FontWeight.w600,
+                                color: _slate,
+                              ),
                             ),
                           ),
                         ],
@@ -345,9 +349,12 @@ class _DigitalPickerBody extends StatelessWidget {
         borderRadius: BorderRadius.circular(20.0),
         border: Border.all(color: _border),
       ),
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
+      child: FittedBox(
+        fit: BoxFit.scaleDown,
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          mainAxisSize: MainAxisSize.min,
+          children: [
           // ── Hour Box ──
           _NumericBox(
             value: hour12.toString().padLeft(2, '0'),
@@ -390,9 +397,6 @@ class _DigitalPickerBody extends StatelessWidget {
           const SizedBox(width: 8.0),
 
           // ── AM / PM vertical segmented control ──
-          // Fixed width of 56 — small enough to never overflow even on 320px,
-          // yet large enough to be tappable. The two numeric boxes are also
-          // constrained so the total fits within the dialog's 320px minimum.
           SizedBox(
             width: 54.0,
             height: 84.0,
@@ -428,6 +432,7 @@ class _DigitalPickerBody extends StatelessWidget {
             ),
           ),
         ],
+        ),
       ),
     );
   }
@@ -598,9 +603,11 @@ class _AnalogPickerBody extends StatelessWidget {
             borderRadius: BorderRadius.circular(16.0),
             border: Border.all(color: _border),
           ),
-          child: Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
+          child: FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
               // Hour : Minute with active underline
               Row(
                 crossAxisAlignment: CrossAxisAlignment.baseline,
@@ -641,6 +648,7 @@ class _AnalogPickerBody extends StatelessWidget {
                   ),
                 ],
               ),
+              const SizedBox(width: 10.0),
               // AM / PM pill row
               Container(
                 padding: const EdgeInsets.all(2.0),
@@ -665,7 +673,8 @@ class _AnalogPickerBody extends StatelessWidget {
                   ],
                 ),
               ),
-            ],
+              ],
+            ),
           ),
         ),
 

@@ -10,6 +10,9 @@ class LocationRouteCard extends StatelessWidget {
     required this.destinationLocation,
     required this.onPickupTap,
     required this.onDestinationTap,
+    this.onSwapTap,
+    this.onClearPickupTap,
+    this.onClearDestinationTap,
     this.pickupError,
     this.destinationError,
   });
@@ -18,6 +21,9 @@ class LocationRouteCard extends StatelessWidget {
   final SavedLocation? destinationLocation;
   final VoidCallback onPickupTap;
   final VoidCallback onDestinationTap;
+  final VoidCallback? onSwapTap;
+  final VoidCallback? onClearPickupTap;
+  final VoidCallback? onClearDestinationTap;
   final String? pickupError;
   final String? destinationError;
 
@@ -137,6 +143,24 @@ class LocationRouteCard extends StatelessWidget {
                             ),
                           ),
                           const SizedBox(width: 8.0),
+                          if (pickupLocation != null && onClearPickupTap != null)
+                            Container(
+                              width: 32.0,
+                              height: 32.0,
+                              margin: const EdgeInsets.only(right: 6.0),
+                              decoration: const BoxDecoration(
+                                color: buttonBg,
+                                shape: BoxShape.circle,
+                              ),
+                              child: IconButton(
+                                padding: EdgeInsets.zero,
+                                iconSize: 16.0,
+                                icon: const Icon(Icons.close),
+                                color: slateColor,
+                                tooltip: 'Clear pickup location',
+                                onPressed: onClearPickupTap,
+                              ),
+                            ),
                           // Edit button
                           Container(
                             width: 36.0,
@@ -247,7 +271,25 @@ class LocationRouteCard extends StatelessWidget {
                             ),
                           ),
                           const SizedBox(width: 8.0),
-                          // Action button (search when empty, swap/change when populated)
+                          if (hasDestination && onClearDestinationTap != null)
+                            Container(
+                              width: 32.0,
+                              height: 32.0,
+                              margin: const EdgeInsets.only(right: 6.0),
+                              decoration: const BoxDecoration(
+                                color: buttonBg,
+                                shape: BoxShape.circle,
+                              ),
+                              child: IconButton(
+                                padding: EdgeInsets.zero,
+                                iconSize: 16.0,
+                                icon: const Icon(Icons.close),
+                                color: slateColor,
+                                tooltip: 'Clear destination',
+                                onPressed: onClearDestinationTap,
+                              ),
+                            ),
+                          // Swap pickup & destination (or search when empty)
                           Container(
                             width: 36.0,
                             height: 36.0,
@@ -264,10 +306,14 @@ class LocationRouteCard extends StatelessWidget {
                                     : Icons.search,
                               ),
                               color: hasDestination ? navyColor : slateColor,
-                              tooltip: hasDestination
-                                  ? 'Change destination'
-                                  : 'Search destination',
-                              onPressed: onDestinationTap,
+                              tooltip: hasDestination && onSwapTap != null
+                                  ? 'Swap pickup and drop'
+                                  : (hasDestination
+                                      ? 'Change destination'
+                                      : 'Search destination'),
+                              onPressed: hasDestination && onSwapTap != null
+                                  ? onSwapTap
+                                  : onDestinationTap,
                             ),
                           ),
                         ],

@@ -1,0 +1,61 @@
+# branch.oid 6a08739b6f350eb99b03aea40c748c984ea389bf
+# branch.head main
+# branch.upstream origin/main
+# branch.ab +0 -0
+1 .M N... 100644 100644 100644 91142856552a6f23cfee70848b5da2fc47f6eee1 91142856552a6f23cfee70848b5da2fc47f6eee1 E-go/.metadata
+1 .M N... 100644 100644 100644 ae0b0304fce38187108534331efc01683b512a83 ae0b0304fce38187108534331efc01683b512a83 E-go/lib/app/app_state.dart
+1 .M N... 100644 100644 100644 d8345089aa4b8883c1501d2ae58f29520ab04f1f d8345089aa4b8883c1501d2ae58f29520ab04f1f E-go/lib/features/auth/presentation/screens/create_account_screen.dart
+1 .M N... 100644 100644 100644 d784bd2064fbae69b1a924074b6e517d69fa3470 d784bd2064fbae69b1a924074b6e517d69fa3470 E-go/lib/features/auth/presentation/screens/phone_login_screen.dart
+1 .M N... 100644 100644 100644 6f8c4685d05f63f6d943ffba1b9856b4fcd201bb 6f8c4685d05f63f6d943ffba1b9856b4fcd201bb E-go/lib/features/auth/presentation/widgets/auth_password_field.dart
+1 .M N... 100644 100644 100644 f00f176f0654276b414931581d61b21c6b92aa1b f00f176f0654276b414931581d61b21c6b92aa1b E-go/lib/features/auth/presentation/widgets/auth_phone_field.dart
+1 .M N... 100644 100644 100644 a915a41c6525ef82a89db05d9e389ae8913382c4 a915a41c6525ef82a89db05d9e389ae8913382c4 E-go/lib/features/auth/presentation/widgets/auth_text_field.dart
+1 .M N... 100644 100644 100644 2a5f9186da34b830ecd0e68412be2977da544484 2a5f9186da34b830ecd0e68412be2977da544484 E-go/lib/features/booking/data/booking_repository.dart
+1 .M N... 100644 100644 100644 bd185a7054e617742bb146f112d594c263fc30ba bd185a7054e617742bb146f112d594c263fc30ba E-go/lib/features/booking/presentation/place_order_screen.dart
+1 .M N... 100644 100644 100644 a664a06f77acd62fe97fdada956cfab478e0081b a664a06f77acd62fe97fdada956cfab478e0081b E-go/lib/features/booking/presentation/trip_completed_screen.dart
+1 .M N... 100644 100644 100644 5f8c3ee7233e1c06200d1706e2b949e2146d5f70 5f8c3ee7233e1c06200d1706e2b949e2146d5f70 E-go/lib/features/booking/presentation/widgets/place_order_map_summary.dart
+1 .M N... 100644 100644 100644 8c7e4691ffcf2e870db7956cf67456f2c064a6ee 8c7e4691ffcf2e870db7956cf67456f2c064a6ee E-go/lib/features/home/presentation/widgets/home_destination_panel.dart
+1 .M N... 100644 100644 100644 07eccf465792251a20b7b8201d4908fbb0b975f3 07eccf465792251a20b7b8201d4908fbb0b975f3 E-go/lib/features/home/presentation/widgets/home_map_view.dart
+1 .M N... 100644 100644 100644 a43f610c79b741090b04789fc95718198f87f9fd a43f610c79b741090b04789fc95718198f87f9fd E-go/lib/features/home/presentation/widgets/popular_destination_card.dart
+1 .M N... 100644 100644 100644 2d23b72fd6d7dafea1eaa373bec9db7a14b8186e 2d23b72fd6d7dafea1eaa373bec9db7a14b8186e E-go/lib/features/location/data/current_location_service.dart
+1 .M N... 100644 100644 100644 f807e4325e5e940f226a95ab0fc49945d3fa16ec f807e4325e5e940f226a95ab0fc49945d3fa16ec E-go/lib/features/location/data/location_repository.dart
+1 .M N... 100644 100644 100644 db70f3ef0ab62297a41ebcd1d8e2fc25e9224988 db70f3ef0ab62297a41ebcd1d8e2fc25e9224988 E-go/lib/features/location/domain/location_model.dart
+1 .M N... 100644 100644 100644 bb6be5e60ee17dd8d20631d3aa07d48eabe3ef09 bb6be5e60ee17dd8d20631d3aa07d48eabe3ef09 E-go/lib/features/location/presentation/location_search_delegate.dart
+1 .M N... 100644 100644 100644 daacc8c015a2173e7f7bb577a906281da44c0f92 daacc8c015a2173e7f7bb577a906281da44c0f92 E-go/lib/features/location/presentation/location_selection_screen.dart
+1 .M N... 100644 100644 100644 48fcebd8eae4d25895b6d1d531f5ea0e444ddd9b 48fcebd8eae4d25895b6d1d531f5ea0e444ddd9b E-go/lib/features/location/presentation/map_location_picker_screen.dart
+1 .M N... 100644 100644 100644 8151768a7e7680d61355d8272355ae0cb02a3bfd 8151768a7e7680d61355d8272355ae0cb02a3bfd E-go/lib/features/routing/data/services/caching_route_service.dart
+1 .M N... 100644 100644 100644 74436ca9caff172e0e066211e4c84c4e10b08005 74436ca9caff172e0e066211e4c84c4e10b08005 E-go/lib/features/routing/data/services/jhargram_road_network_service.dart
+1 .M N... 100644 100644 100644 f28bba71a63f4befc3fe4cd790d0a9bf6b3d9c21 f28bba71a63f4befc3fe4cd790d0a9bf6b3d9c21 E-go/lib/features/routing/data/services/osrm_route_service.dart
+1 .M N... 100644 100644 100644 b4bf25da2d7960b500444e02a8128d8f06177428 b4bf25da2d7960b500444e02a8128d8f06177428 E-go/lib/features/routing/domain/models/route_result.dart
+1 .M N... 100644 100644 100644 f2bdf1b0a4ab89d102fd127b6d8d17b767d84092 f2bdf1b0a4ab89d102fd127b6d8d17b767d84092 E-go/lib/features/routing/domain/services/route_service.dart
+1 .M N... 100644 100644 100644 74be3d5664dad65caca2bb132719eb2043a58e9b 74be3d5664dad65caca2bb132719eb2043a58e9b E-go/pubspec.lock
+1 .M N... 100644 100644 100644 51820e2c93fb7ab3aa3a8d9525f32371f75631fc 51820e2c93fb7ab3aa3a8d9525f32371f75631fc E-go/pubspec.yaml
+1 .M N... 100644 100644 100644 5012a5b2c4565c7cf736be29642b8ee953f298d1 5012a5b2c4565c7cf736be29642b8ee953f298d1 E-go/test/unit/repositories_test.dart
+1 .M N... 100644 100644 100644 3d17c127e1d677f18b0e399de4f329c73a913883 3d17c127e1d677f18b0e399de4f329c73a913883 E-go/test/unit/routing_service_test.dart
+1 .M N... 100644 100644 100644 f53ed574b6e04c7abceea411f919d3b1f107e88c f53ed574b6e04c7abceea411f919d3b1f107e88c E-go/test/widget/create_account_screen_test.dart
+1 .M N... 100644 100644 100644 81f399954baf56045ff154c8f24fbe073e512e23 81f399954baf56045ff154c8f24fbe073e512e23 E-go/test/widget/home_screen_test.dart
+1 .M N... 100644 100644 100644 ecc0bb1bd54e449c7656f7afb45303defe245bfa ecc0bb1bd54e449c7656f7afb45303defe245bfa E-go/test/widget/map_location_picker_test.dart
+1 .M N... 100644 100644 100644 69cdf43127f01c23b3697205938248edea128ea0 69cdf43127f01c23b3697205938248edea128ea0 E-go/test/widget/phone_login_screen_test.dart
+1 .M N... 100644 100644 100644 9212d44cf3980273e6b0038ad37b3f6980569317 9212d44cf3980273e6b0038ad37b3f6980569317 E-go/test/widget/place_order_screen_test.dart
+1 .M N... 100644 100644 100644 b00e4838740090a1dd32e138986c4fa0bd13823b b00e4838740090a1dd32e138986c4fa0bd13823b E-go/test/widget/review_your_ride_screenshot_test.dart
+1 .M N... 100644 100644 100644 59e7909b6e46c28e49456a29bcd177171fad003e 59e7909b6e46c28e49456a29bcd177171fad003e backend/README.md
+1 .M N... 100644 100644 100644 f24196d36417ce4299517cf37175f4348b530596 f24196d36417ce4299517cf37175f4348b530596 backend/api/openapi.yaml
+1 .M N... 100644 100644 100644 50776204fac1aa181d70795c913a9916d714fa6d 50776204fac1aa181d70795c913a9916d714fa6d backend/cmd/api/main.go
+1 .M N... 100644 100644 100644 112320fa832c9a8f3d467463d105b29a4a66f873 112320fa832c9a8f3d467463d105b29a4a66f873 backend/docs/API_CONTRACTS.md
+1 .M N... 100644 100644 100644 35986161c49e41e1c39d90b3e9927248d8e14474 35986161c49e41e1c39d90b3e9927248d8e14474 backend/internal/server/router.go
+1 .M N... 100644 100644 100644 667e215e0eb055b99f43e8d069ad4467b5a9b74f 667e215e0eb055b99f43e8d069ad4467b5a9b74f backend/internal/server/router_test.go
+? E-go/android/
+? E-go/docs/passenger-map-providers.md
+? E-go/lib/features/home/data/
+? E-go/map-config.example.json
+? E-go/test/unit/location_geocoding_provider_test.dart
+? E-go/test/widget/trip_completed_screen_test.dart
+? backend/internal/modules/
+? docs/architecture/EGO_DUAL_MAP_PROVIDER_ARCHITECTURE_AND_PLAN.md
+? docs/architecture/EGO_LOCATION_DATA_FLOW.md
+? docs/architecture/EGO_LOCATION_SECURITY.md
+? docs/architecture/EGO_MAPBOX_ONLY_IMPLEMENTATION_PLAN_2026-11-26.md
+? docs/architecture/EGO_MAP_IMPLEMENTATION_REPORT.md
+? docs/architecture/EGO_MAP_LOCATION_STACK.md
+? docs/architecture/EGO_MAP_PROVIDER_STRATEGY.md
+? docs/architecture/EGO_MAP_REPO_AUDIT_2026-11-26.md
+? docs/architecture/EGO_ROUTING_AND_ETA.md

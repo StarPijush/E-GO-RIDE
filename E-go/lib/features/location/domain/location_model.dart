@@ -9,6 +9,7 @@ class LocationSearchResult {
     required this.address,
     required this.coordinate,
     this.type = PlaceType.other,
+    this.hasUnverifiedCoordinates = false,
   });
 
   final String id;
@@ -16,6 +17,10 @@ class LocationSearchResult {
   final String address;
   final LatLng coordinate;
   final PlaceType type;
+
+  /// True for bundled catalog entries whose geographic points were not
+  /// independently checked against a current authoritative source.
+  final bool hasUnverifiedCoordinates;
 }
 
 enum PlaceType {

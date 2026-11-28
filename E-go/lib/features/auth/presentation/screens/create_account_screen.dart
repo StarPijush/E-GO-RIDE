@@ -534,8 +534,7 @@ class _CreateAccountScreenState extends State<CreateAccountScreen> {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           // Custom Checkbox
-          AnimatedContainer(
-            duration: const Duration(milliseconds: 150),
+          Container(
             width: 20.0,
             height: 20.0,
             margin: const EdgeInsets.only(top: 1.0),
@@ -550,13 +549,6 @@ class _CreateAccountScreenState extends State<CreateAccountScreen> {
                     : EGoColors.outlineVariant,
                 width: 1.5,
               ),
-              boxShadow: const [
-                BoxShadow(
-                  color: EGoColors.shadow,
-                  blurRadius: 2,
-                  offset: Offset(0, 1),
-                ),
-              ],
             ),
             child: _termsAccepted
                 ? const Icon(

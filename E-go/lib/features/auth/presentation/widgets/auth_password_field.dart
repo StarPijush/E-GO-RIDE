@@ -7,7 +7,7 @@ import 'package:e_go/app/theme/index.dart';
 /// - Hidden (obscured) password by default
 /// - Accessible visibility toggle (eye icon) with tactile feedback
 /// - Fixed 56px height and 16px border radius
-/// - Focus halo and error highlight states
+/// - Restrained focus border and error highlight states
 /// - Secure: Never prints or leaks password text into logs
 class AuthPasswordField extends StatefulWidget {
   const AuthPasswordField({
@@ -82,7 +82,6 @@ class _AuthPasswordFieldState extends State<AuthPasswordField> {
     Color containerBg = EGoColors.surface;
     Color borderColor = EGoColors.outlineVariant;
     double borderWidth = 1.5;
-    List<BoxShadow> shadows = [];
 
     if (hasError) {
       containerBg = EGoColors.errorLight;
@@ -91,13 +90,6 @@ class _AuthPasswordFieldState extends State<AuthPasswordField> {
     } else if (_isFocused) {
       borderColor = EGoColors.brandNavy;
       borderWidth = 2.0;
-      shadows = const [
-        BoxShadow(
-          color: EGoColors.brandPrimaryHalo,
-          blurRadius: 0,
-          spreadRadius: 3,
-        ),
-      ];
     }
 
     return Column(
@@ -125,7 +117,6 @@ class _AuthPasswordFieldState extends State<AuthPasswordField> {
             color: containerBg,
             borderRadius: BorderRadius.circular(16.0),
             border: Border.all(color: borderColor, width: borderWidth),
-            boxShadow: shadows,
           ),
           padding: const EdgeInsets.symmetric(horizontal: 16.0),
           child: Row(

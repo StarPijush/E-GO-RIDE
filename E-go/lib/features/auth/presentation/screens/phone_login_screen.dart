@@ -47,7 +47,6 @@ abstract class PhoneLoginConstants {
   static const Color inputBackground = EGoColors.surface;
   static const Color buttonDisabled = EGoColors.disabledBackground;
   static const Color buttonDisabledText = EGoColors.disabledForeground;
-  static const Color focusHalo = EGoColors.brandPrimaryHalo;
 }
 
 /// E-GO Phone Number Login Screen with Password Authentication.
@@ -460,7 +459,6 @@ class _PhoneLoginScreenState extends State<PhoneLoginScreen> {
     Color containerBg = PhoneLoginConstants.inputBackground;
     Color borderColor = PhoneLoginConstants.border;
     double borderWidth = 1.5;
-    List<BoxShadow> shadows = [];
 
     if (hasError) {
       containerBg = PhoneLoginConstants.errorSurface;
@@ -469,13 +467,6 @@ class _PhoneLoginScreenState extends State<PhoneLoginScreen> {
     } else if (_isPhoneFocused) {
       borderColor = PhoneLoginConstants.primaryBlack;
       borderWidth = 2.0;
-      shadows = const [
-        BoxShadow(
-          color: PhoneLoginConstants.focusHalo,
-          blurRadius: 0,
-          spreadRadius: 3,
-        ),
-      ];
     }
 
     return Column(
@@ -504,7 +495,6 @@ class _PhoneLoginScreenState extends State<PhoneLoginScreen> {
               PhoneLoginConstants.inputRadius,
             ),
             border: Border.all(color: borderColor, width: borderWidth),
-            boxShadow: shadows,
           ),
           padding: const EdgeInsets.symmetric(horizontal: 16.0),
           child: Row(

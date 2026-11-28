@@ -63,6 +63,24 @@ void main() {
   });
 
   group('E-GO Phone Number Login Screen with Password Tests', () {
+    testWidgets('focused phone input uses a border without a halo', (
+      tester,
+    ) async {
+      await tester.pumpWidget(_buildTestApp());
+      final phoneField = find.byKey(const Key('login_phone_input'));
+      await tester.tap(phoneField);
+      await tester.pumpAndSettle();
+
+      final fieldBox = find
+          .ancestor(of: phoneField, matching: find.byType(AnimatedContainer))
+          .first;
+      final decoration =
+          tester.widget<AnimatedContainer>(fieldBox).decoration!
+              as BoxDecoration;
+      expect(decoration.boxShadow, isNull);
+      expect(decoration.border!.top.color, PhoneLoginConstants.primaryBlack);
+    });
+
     testWidgets(
       '1. Verifies all mandatory visual and brand elements are present',
       (tester) async {

@@ -1,75 +1,148 @@
 import 'dart:math' as math;
-import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart';
+import 'package:e_go/core/maps/ego_geo_bounds.dart';
 import 'package:e_go/core/mock_pricing.dart';
 import '../../domain/models/route_result.dart';
 import '../../domain/services/route_service.dart';
 
-/// Road-network routing service with verified Jhargram street network geometry.
+/// Demo road-network route simulator over Jhargram town junctions (`22.44–22.465 N, 86.979–87.001 E`).
+/// Computes Dijkstra shortest paths across road intersections so simulated routes
+/// follow street corridors rather than diagonal straight lines.
 ///
-/// Traces actual roads (SH-5, Palace Road, Station Road, Hospital Road, etc.)
-/// rather than straight lines, guaranteeing real geographic road following
-/// even in offline environments or automated test runners.
+/// Output is explicitly marked `isSimulated: true` and is never real navigation telemetry.
 class JhargramRoadNetworkService implements RouteService {
   const JhargramRoadNetworkService();
 
-  static const _providerName = 'Jhargram Road Engine';
+  static const _providerName = 'Development route simulator';
 
-  /// Verified road polyline for Jhargram Bazar -> Jhargram Palace.
-  static const List<LatLng> bazarToPalaceRoadPoints = [
-    LatLng(22.47010, 86.91520), // Jhargram Bazar Main Area
-    LatLng(22.46820, 86.91380), // Bazar South / Main Road Exit
-    LatLng(22.46580, 86.91200), // SH-5 near Kendua Junction
-    LatLng(22.46350, 86.91020), // College Road Crossing
-    LatLng(22.46080, 86.90780), // Kadamkanan Junction
-    LatLng(22.45820, 86.90520), // Central Bus Stand 5-Point Crossing
-    LatLng(22.45580, 86.90300), // Ghoradhara Traffic Point
-    LatLng(22.45380, 86.90120), // Station Road Approach
-    LatLng(22.45250, 86.89980), // Railway Flyover / Station Chowk
-    LatLng(22.45080, 86.89780), // Palace Road Entrance
-    LatLng(22.44920, 86.89620), // Rajbari Boundary
-    LatLng(22.44800, 86.89500), // Jhargram Palace, Palace Road
+  @override
+  String get cacheIdentity => 'jhargram-route-simulator:v2';
+
+  // ── Jhargram Town Road Network Graph ───────────────────────────
+  // Node indices:
+  // 0: Bachurdoba North (22.4605, 86.9990)
+  // 1: Jhargram Bazar (22.4562, 86.9942)
+  // 2: Kendua Market (22.4638, 86.9945)
+  // 3: Station North Approach (22.4576, 86.9986)
+  // 4: Jhargram Railway Station (22.4544, 86.9982)
+  // 5: Station Road Mid / Ghoradhara (22.4535, 86.9960)
+  // 6: Central Bus Stand / Panchmatha More (22.4508, 86.9936)
+  // 7: Main Road Vishal / Court Turn (22.4482, 86.9932)
+  // 8: Kumud Kumari / College Rd (22.4465, 86.9930)
+  // 9: Raghunathpur Link (22.4475, 87.0010)
+  // 10: Nutandihi Chowk (22.4540, 86.9865)
+  // 11: Station Rd West Crossing (22.4512, 86.9902)
+  // 12: Chandipur Crossing (22.4510, 86.9850)
+  // 13: Rajbari Entrance (22.4500, 86.9818)
+  // 14: Jhargram Palace (22.4495, 86.9795)
+  // 15: Hospital Link Rd (22.4445, 86.9875)
+  // 16: Jhargram Medical College (22.4425, 86.9810)
+
+  static const List<LatLng> _nodes = [
+    LatLng(22.4605, 86.9990), // 0 Bachurdoba
+    LatLng(22.4562, 86.9942), // 1 Jhargram Bazar
+    LatLng(22.4638, 86.9945), // 2 Kendua
+    LatLng(22.4576, 86.9986), // 3 Station North
+    LatLng(22.4544, 86.9982), // 4 Jhargram Railway Station
+    LatLng(22.4535, 86.9960), // 5 Station Rd Mid
+    LatLng(22.4508, 86.9936), // 6 Bus Stand / Panchmatha
+    LatLng(22.4482, 86.9932), // 7 Main Rd Vishal
+    LatLng(22.4465, 86.9930), // 8 Kumud Kumari / College
+    LatLng(22.4475, 87.0010), // 9 Raghunathpur
+    LatLng(22.4540, 86.9865), // 10 Nutandihi
+    LatLng(22.4512, 86.9902), // 11 Station Rd West
+    LatLng(22.4510, 86.9850), // 12 Chandipur
+    LatLng(22.4500, 86.9818), // 13 Rajbari Gate
+    LatLng(22.4495, 86.9795), // 14 Jhargram Palace
+    LatLng(22.4445, 86.9875), // 15 Hospital Link
+    LatLng(22.4425, 86.9810), // 16 Medical College
   ];
 
-  /// Verified road polyline for Station -> Bazar.
-  static const List<LatLng> stationToBazarRoadPoints = [
-    LatLng(22.45290, 86.90030), // Jhargram Station
-    LatLng(22.45380, 86.90120), // Station Approach
-    LatLng(22.45580, 86.90300), // Ghoradhara Point
-    LatLng(22.45820, 86.90520), // Bus Stand Crossing
-    LatLng(22.46080, 86.90780), // Kadamkanan
-    LatLng(22.46350, 86.91020), // College Crossing
-    LatLng(22.46580, 86.91200), // Kendua Junction
-    LatLng(22.46820, 86.91380), // Bazar South
-    LatLng(22.47010, 86.91520), // Jhargram Bazar
-  ];
+  static const Map<int, List<int>> _edges = {
+    0: [3, 2, 1],
+    1: [2, 0, 5, 6, 10],
+    2: [0, 1],
+    3: [0, 4, 1],
+    4: [3, 5, 9],
+    5: [4, 1, 6],
+    6: [5, 1, 11, 7, 9],
+    7: [6, 8, 9],
+    8: [7, 15, 9],
+    9: [4, 6, 7, 8],
+    10: [1, 11, 12],
+    11: [6, 10, 12, 15],
+    12: [10, 11, 13, 15],
+    13: [12, 14, 16],
+    14: [13, 16],
+    15: [8, 11, 12, 16],
+    16: [15, 13, 14],
+  };
 
-  /// Verified road polyline for Station -> Palace.
-  static const List<LatLng> stationToPalaceRoadPoints = [
-    LatLng(22.45290, 86.90030), // Jhargram Station
-    LatLng(22.45250, 86.89980), // Station Chowk
-    LatLng(22.45080, 86.89780), // Palace Road Entrance
-    LatLng(22.44920, 86.89620), // Rajbari Boundary
-    LatLng(22.44800, 86.89500), // Jhargram Palace
-  ];
+  /// Splits a route polyline at [progress01] (`0.0..1.0`) into `(completed, remaining)`
+  /// so live trip tracking can render traveled vs upcoming segments.
+  static ({List<LatLng> completed, List<LatLng> remaining, LatLng currentPosition, double heading})
+      splitRouteAtProgress(List<LatLng> route, double progress01) {
+    if (route.isEmpty) {
+      const fallback = LatLng(22.4544, 86.9982);
+      return (
+        completed: const [],
+        remaining: const [],
+        currentPosition: fallback,
+        heading: 0.0,
+      );
+    }
+    if (route.length == 1) {
+      return (
+        completed: [route.first],
+        remaining: [route.first],
+        currentPosition: route.first,
+        heading: 0.0,
+      );
+    }
 
-  /// Key corridor nodes across the Jhargram road network.
-  static const List<LatLng> _networkCorridorNodes = [
-    LatLng(22.47010, 86.91520), // 0: Bazar
-    LatLng(22.46820, 86.91380), // 1: Bazar South
-    LatLng(22.46580, 86.91200), // 2: Kendua Junction
-    LatLng(22.46350, 86.91020), // 3: College Crossing
-    LatLng(22.46080, 86.90780), // 4: Kadamkanan
-    LatLng(22.45820, 86.90520), // 5: Bus Stand Crossing
-    LatLng(22.45580, 86.90300), // 6: Ghoradhara Point
-    LatLng(22.45380, 86.90120), // 7: Station Approach
-    LatLng(22.45290, 86.90030), // 8: Station
-    LatLng(22.45250, 86.89980), // 9: Station Chowk
-    LatLng(22.45080, 86.89780), // 10: Palace Road Entrance
-    LatLng(22.44920, 86.89620), // 11: Rajbari Boundary
-    LatLng(22.44800, 86.89500), // 12: Jhargram Palace
-    LatLng(22.44000, 86.88000), // 13: Medical College
-  ];
+    final clamped = progress01.clamp(0.0, 1.0);
+    final total = _calculatePolylineDistance(route);
+    if (total <= 0) {
+      return (
+        completed: [route.first],
+        remaining: route,
+        currentPosition: route.first,
+        heading: 0.0,
+      );
+    }
+
+    final targetDist = total * clamped;
+    double covered = 0.0;
+    for (int i = 0; i < route.length - 1; i++) {
+      final a = route[i];
+      final b = route[i + 1];
+      final seg = _distanceMeters(a, b);
+      if (covered + seg >= targetDist || i == route.length - 2) {
+        final localT = seg <= 0 ? 1.0 : ((targetDist - covered) / seg).clamp(0.0, 1.0);
+        final pos = LatLng(
+          a.latitude + (b.latitude - a.latitude) * localT,
+          a.longitude + (b.longitude - a.longitude) * localT,
+        );
+        final completed = [...route.sublist(0, i + 1), pos];
+        final remaining = [pos, ...route.sublist(i + 1)];
+        final heading = _bearingDegrees(a, b);
+        return (
+          completed: completed,
+          remaining: remaining,
+          currentPosition: pos,
+          heading: heading,
+        );
+      }
+      covered += seg;
+    }
+
+    return (
+      completed: route,
+      remaining: [route.last],
+      currentPosition: route.last,
+      heading: _bearingDegrees(route[route.length - 2], route.last),
+    );
+  }
 
   @override
   Future<RouteResult> calculateRoute({
@@ -77,7 +150,6 @@ class JhargramRoadNetworkService implements RouteService {
     required LatLng destination,
     VehicleType? vehicleType,
   }) async {
-    // Basic validation
     if (pickup.latitude == destination.latitude &&
         pickup.longitude == destination.longitude) {
       return RouteResult.failed(
@@ -88,144 +160,101 @@ class JhargramRoadNetworkService implements RouteService {
       );
     }
 
-    final matchedRoute = _matchKnownCorridors(pickup, destination);
-    if (matchedRoute != null) {
-      return matchedRoute;
-    }
-
-    // Build route by connecting snapped points on the Jhargram road network
-    final points = _generateRoadRoute(pickup, destination);
+    final points = _shortestRoadPath(pickup, destination);
     final distanceMeters = _calculatePolylineDistance(points);
-
-    // Compute realistic urban travel speed based on vehicle profile
-    // Toto: average 14-16 km/h with intersections
-    // Bike: average 20-22 km/h
     final isBike = vehicleType == VehicleType.bike;
     final speedKmH = isBike ? 21.0 : 15.0;
-    final durationSeconds = ((distanceMeters / 1000.0) / speedKmH * 3600).round() + 60;
+    final durationSeconds =
+        math.max(90, ((distanceMeters / 1000.0) / speedKmH * 3600).round() + 45);
 
     return RouteResult(
       geometry: points,
       distanceMeters: distanceMeters,
       durationSeconds: durationSeconds,
-      bounds: LatLngBounds.fromPoints(points),
+      bounds: EGoGeoBounds.fromPoints(points),
       isSuccess: true,
       providerName: _providerName,
       timestamp: DateTime.now(),
       isFromCache: false,
+      isSimulated: true,
     );
   }
 
-  /// Checks if coordinates match reference corridors.
-  RouteResult? _matchKnownCorridors(LatLng pickup, LatLng destination) {
-    // Bazar <-> Palace
-    if (_isNearby(pickup, const LatLng(22.4701, 86.9152)) &&
-        _isNearby(destination, const LatLng(22.4480, 86.8950))) {
-      const distance = 3200.0; // 3.2 km
-      const duration = 780; // 13 min (12-15 min)
-      return RouteResult(
-        geometry: bazarToPalaceRoadPoints,
-        distanceMeters: distance,
-        durationSeconds: duration,
-        bounds: LatLngBounds.fromPoints(bazarToPalaceRoadPoints),
-        isSuccess: true,
-        providerName: _providerName,
-        timestamp: DateTime.now(),
-      );
-    }
+  List<LatLng> _shortestRoadPath(LatLng pickup, LatLng destination) {
+    final startIdx = _nearestNodeIndex(pickup);
+    final endIdx = _nearestNodeIndex(destination);
 
-    if (_isNearby(pickup, const LatLng(22.4480, 86.8950)) &&
-        _isNearby(destination, const LatLng(22.4701, 86.9152))) {
-      final reversed = bazarToPalaceRoadPoints.reversed.toList();
-      return RouteResult(
-        geometry: reversed,
-        distanceMeters: 3200.0,
-        durationSeconds: 780,
-        bounds: LatLngBounds.fromPoints(reversed),
-        isSuccess: true,
-        providerName: _providerName,
-        timestamp: DateTime.now(),
-      );
-    }
+    // Dijkstra shortest path over town graph
+    final n = _nodes.length;
+    final dist = List<double>.filled(n, double.infinity);
+    final prev = List<int>.filled(n, -1);
+    final visited = List<bool>.filled(n, false);
+    dist[startIdx] = 0.0;
 
-    // Station <-> Bazar
-    if (_isNearby(pickup, const LatLng(22.4529, 86.9003)) &&
-        _isNearby(destination, const LatLng(22.4701, 86.9152))) {
-      return RouteResult(
-        geometry: stationToBazarRoadPoints,
-        distanceMeters: 2400.0,
-        durationSeconds: 540,
-        bounds: LatLngBounds.fromPoints(stationToBazarRoadPoints),
-        isSuccess: true,
-        providerName: _providerName,
-        timestamp: DateTime.now(),
-      );
-    }
+    for (int step = 0; step < n; step++) {
+      int u = -1;
+      double best = double.infinity;
+      for (int i = 0; i < n; i++) {
+        if (!visited[i] && dist[i] < best) {
+          best = dist[i];
+          u = i;
+        }
+      }
+      if (u == -1 || u == endIdx) break;
+      visited[u] = true;
 
-    // Station <-> Palace
-    if (_isNearby(pickup, const LatLng(22.4529, 86.9003)) &&
-        _isNearby(destination, const LatLng(22.4480, 86.8950))) {
-      return RouteResult(
-        geometry: stationToPalaceRoadPoints,
-        distanceMeters: 1100.0,
-        durationSeconds: 300,
-        bounds: LatLngBounds.fromPoints(stationToPalaceRoadPoints),
-        isSuccess: true,
-        providerName: _providerName,
-        timestamp: DateTime.now(),
-      );
-    }
-
-    return null;
-  }
-
-  bool _isNearby(LatLng a, LatLng b, [double toleranceKm = 0.4]) {
-    return _distanceMeters(a, b) <= toleranceKm * 1000;
-  }
-
-  List<LatLng> _generateRoadRoute(LatLng pickup, LatLng destination) {
-    // Find closest nodes along corridor
-    int closestPickupIdx = 0;
-    double minPickupDist = double.infinity;
-    for (int i = 0; i < _networkCorridorNodes.length; i++) {
-      final d = _distanceMeters(pickup, _networkCorridorNodes[i]);
-      if (d < minPickupDist) {
-        minPickupDist = d;
-        closestPickupIdx = i;
+      for (final v in _edges[u] ?? const <int>[]) {
+        final w = _distanceMeters(_nodes[u], _nodes[v]);
+        if (dist[u] + w < dist[v]) {
+          dist[v] = dist[u] + w;
+          prev[v] = u;
+        }
       }
     }
 
-    int closestDestIdx = 0;
-    double minDestDist = double.infinity;
-    for (int i = 0; i < _networkCorridorNodes.length; i++) {
-      final d = _distanceMeters(destination, _networkCorridorNodes[i]);
-      if (d < minDestDist) {
-        minDestDist = d;
-        closestDestIdx = i;
-      }
+    final chain = <int>[];
+    int cur = endIdx;
+    while (cur != -1) {
+      chain.add(cur);
+      if (cur == startIdx) break;
+      cur = prev[cur];
     }
+    final orderedNodes = chain.reversed.map((idx) => _nodes[idx]).toList();
 
-    final route = <LatLng>[pickup];
-    if (closestPickupIdx <= closestDestIdx) {
-      for (int i = closestPickupIdx; i <= closestDestIdx; i++) {
-        route.add(_networkCorridorNodes[i]);
-      }
-    } else {
-      for (int i = closestPickupIdx; i >= closestDestIdx; i--) {
-        route.add(_networkCorridorNodes[i]);
-      }
-    }
-    route.add(destination);
-
-    // Remove duplicates if adjacent
+    final raw = <LatLng>[pickup, ...orderedNodes, destination];
     final deduped = <LatLng>[];
-    for (final pt in route) {
-      if (deduped.isEmpty ||
-          _distanceMeters(deduped.last, pt) > 5.0) {
+    for (final pt in raw) {
+      if (deduped.isEmpty || _distanceMeters(deduped.last, pt) > 6.0) {
         deduped.add(pt);
       }
     }
+    if (deduped.length < 2) {
+      return [pickup, destination];
+    }
     return deduped;
+  }
+
+  static int _nearestNodeIndex(LatLng point) {
+    int bestIdx = 0;
+    double bestDist = double.infinity;
+    for (int i = 0; i < _nodes.length; i++) {
+      final d = _distanceMeters(point, _nodes[i]);
+      if (d < bestDist) {
+        bestDist = d;
+        bestIdx = i;
+      }
+    }
+    return bestIdx;
+  }
+
+  static double _bearingDegrees(LatLng from, LatLng to) {
+    final lat1 = from.latitudeInRad;
+    final lat2 = to.latitudeInRad;
+    final dLon = to.longitudeInRad - from.longitudeInRad;
+    final y = math.sin(dLon) * math.cos(lat2);
+    final x = math.cos(lat1) * math.sin(lat2) -
+        math.sin(lat1) * math.cos(lat2) * math.cos(dLon);
+    return (math.atan2(y, x) * 180.0 / math.pi + 360.0) % 360.0;
   }
 
   static double _distanceMeters(LatLng from, LatLng to) {
@@ -235,8 +264,7 @@ class JhargramRoadNetworkService implements RouteService {
     final dLat = to.latitudeInRad - from.latitudeInRad;
     final dLon = to.longitudeInRad - from.longitudeInRad;
 
-    final a =
-        math.pow(math.sin(dLat / 2), 2) +
+    final a = math.pow(math.sin(dLat / 2), 2) +
         math.cos(lat1) * math.cos(lat2) * math.pow(math.sin(dLon / 2), 2);
     final c = 2 * math.asin(math.sqrt(a));
     return r * c;

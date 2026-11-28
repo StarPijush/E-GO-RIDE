@@ -1,6 +1,6 @@
 # E-GO backend foundation
 
-Stage 0 establishes a standalone Go HTTP API alongside Supabase Auth, PostgreSQL, PostGIS, and Realtime. The Go service verifies Supabase access tokens, manages a least-privilege pgx pool, exposes liveness/readiness endpoints, and provides database migration, RLS, SQLC, and API contract foundations. Business workflows remain unimplemented.
+The Go HTTP API runs alongside Supabase Auth, PostgreSQL, PostGIS, and Realtime. It verifies Supabase access tokens, manages a least-privilege pgx pool, exposes liveness/readiness endpoints, and implements authenticated self-profile reads and updates through transaction-local RLS. Ride, dispatch, fare, and tracking workflows remain unimplemented.
 
 ## Layout
 
@@ -8,7 +8,7 @@ Stage 0 establishes a standalone Go HTTP API alongside Supabase Auth, PostgreSQL
 - `cmd/api/`: API process entry point.
 - `internal/`: configuration, HTTP middleware/server, Supabase JWT verification, pgx, responses, and validation.
 - `sql/queries/`, `sqlc.yaml`, `generated/db/`: SQLC source and generated pgx types.
-- `api/openapi.yaml`: implemented health/readiness contract.
+- `api/openapi.yaml`: implemented health/readiness and self-profile contracts.
 - `tests/`: Go and Supabase pgTAP tests.
 - `docs/`: architecture, schema, API, security, local setup, and implementation report.
 

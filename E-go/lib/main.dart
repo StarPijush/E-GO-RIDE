@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:e_go/app/app.dart';
 
-void main() {
+Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   runApp(const EGoApp());
 }

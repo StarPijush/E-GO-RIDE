@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:e_go/app/theme/index.dart';
 import 'package:e_go/features/location/data/location_repository.dart';
@@ -42,55 +44,11 @@ class EGoLocationSearchDelegate extends SearchDelegate<LocationSearchResult?> {
   }
 
   Widget _buildSearchResults(BuildContext context) {
-    return FutureBuilder<List<LocationSearchResult>>(
-      future: repository.searchPlaces(query),
-      builder: (context, snapshot) {
-        if (snapshot.connectionState == ConnectionState.waiting) {
-          return const Center(
-            child: SizedBox(
-              width: 24,
-              height: 24,
-              child: CircularProgressIndicator(
-                strokeWidth: 2,
-                valueColor: AlwaysStoppedAnimation<Color>(
-                  EGoColors.brandPrimary,
-                ),
-              ),
-            ),
-          );
-        }
-
-        if (snapshot.hasError) {
-          return EGoEmptyState(
-            icon: const Icon(Icons.error_outline),
-            title: 'Search failed',
-            subtitle: 'Please try again',
-          );
-        }
-
-        final results = snapshot.data ?? [];
-
-        if (results.isEmpty && query.isNotEmpty) {
-          return EGoEmptyState(
-            icon: const Icon(Icons.location_off),
-            title: 'No results found',
-            subtitle: 'Try a different search term',
-          );
-        }
-
-        return ListView.separated(
-          padding: const EdgeInsets.all(EGoSpacing.lg),
-          itemCount: results.length,
-          separatorBuilder: (_, __) => const SizedBox(height: EGoSpacing.xs),
-          itemBuilder: (context, index) {
-            final result = results[index];
-            return _LocationSearchResultTile(
-              result: result,
-              onTap: () => close(context, result),
-            );
-          },
-        );
-      },
+    return _DebouncedSearchResults(
+      key: ValueKey(query),
+      query: query,
+      repository: repository,
+      onSelect: (result) => close(context, result),
     );
   }
 
@@ -107,6 +65,101 @@ class EGoLocationSearchDelegate extends SearchDelegate<LocationSearchResult?> {
         hintStyle: EGoTypography.bodyMedium.copyWith(color: EGoColors.grey500),
         border: InputBorder.none,
         contentPadding: EdgeInsets.zero,
+      ),
+    );
+  }
+}
+
+class _DebouncedSearchResults extends StatefulWidget {
+  const _DebouncedSearchResults({
+    super.key,
+    required this.query,
+    required this.repository,
+    required this.onSelect,
+  });
+
+  final String query;
+  final LocationRepository repository;
+  final ValueChanged<LocationSearchResult> onSelect;
+
+  @override
+  State<_DebouncedSearchResults> createState() =>
+      _DebouncedSearchResultsState();
+}
+
+class _DebouncedSearchResultsState extends State<_DebouncedSearchResults> {
+  Timer? _timer;
+  List<LocationSearchResult> _results = const [];
+  bool _loading = true;
+  bool _failed = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _scheduleSearch();
+  }
+
+  void _scheduleSearch() {
+    _timer?.cancel();
+    _timer = Timer(const Duration(milliseconds: 250), _search);
+  }
+
+  Future<void> _search() async {
+    try {
+      final results = await widget.repository.searchPlaces(widget.query);
+      if (!mounted) return;
+      setState(() {
+        _results = results;
+        _loading = false;
+        _failed = false;
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _loading = false;
+        _failed = true;
+      });
+    }
+  }
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (_loading) {
+      return const Center(
+        child: SizedBox(
+          width: 24,
+          height: 24,
+          child: CircularProgressIndicator(strokeWidth: 2),
+        ),
+      );
+    }
+    if (_failed) {
+      return EGoEmptyState(
+        icon: const Icon(Icons.error_outline),
+        title: 'Search failed',
+        subtitle: 'Please try again',
+      );
+    }
+    if (_results.isEmpty && widget.query.isNotEmpty) {
+      return EGoEmptyState(
+        icon: const Icon(Icons.location_off),
+        title: 'No results found',
+        subtitle: 'Try a different search term',
+      );
+    }
+    return ListView.separated(
+      padding: const EdgeInsets.all(EGoSpacing.lg),
+      itemCount: _results.length,
+      separatorBuilder: (_, __) => const SizedBox(height: EGoSpacing.xs),
+      itemBuilder: (context, index) => _LocationSearchResultTile(
+        result: _results[index],
+        onTap: () => widget.onSelect(_results[index]),
       ),
     );
   }
@@ -144,7 +197,9 @@ class _LocationSearchResultTile extends StatelessWidget {
           overflow: TextOverflow.ellipsis,
         ),
         subtitle: Text(
-          result.address,
+          result.hasUnverifiedCoordinates
+              ? '${result.address} · Coordinates unverified'
+              : result.address,
           style: EGoTypography.bodySmall.copyWith(
             color: EGoColors.onSurfaceVariant,
           ),

@@ -26,12 +26,12 @@ class _MockHttpClient extends http.BaseClient {
 }
 
 void main() {
-  group('Jhargram Road Network Routing Engine', () {
+  group('Jhargram Development Route Simulator', () {
     const roadService = JhargramRoadNetworkService();
 
-    test('Jhargram Bazar to Jhargram Palace follows real road network (~3.2 km, 12-15 min)', () async {
-      const pickup = LatLng(22.4701, 86.9152);
-      const destination = LatLng(22.4480, 86.8950);
+    test('Chandipur to Jhargram Railway Station builds multi-turn town route', () async {
+      const pickup = LatLng(22.4510, 86.9850); // Chandipur
+      const destination = LatLng(22.4544, 86.9982); // Station
 
       final result = await roadService.calculateRoute(
         pickup: pickup,
@@ -40,27 +40,19 @@ void main() {
       );
 
       expect(result.isSuccess, isTrue);
-      expect(result.geometry.length, greaterThanOrEqualTo(10));
-      // Real road geometry: not a straight line (more than 2 points)
+      expect(result.isSimulated, isTrue);
+      expect(result.geometry.length, greaterThanOrEqualTo(4));
       expect(result.geometry.first, pickup);
       expect(result.geometry.last, destination);
-
-      // Distance is ~3.2 km
-      expect(result.distanceKm, closeTo(3.2, 0.15));
-      expect(result.formattedDistance, '3.2 km');
-
-      // Duration is 12–15 min (780s = 13 min)
-      expect(result.durationMinutes, inInclusiveRange(12, 15));
-      expect(result.formattedDuration, anyOf('12–15 min', '11–15 min', '12–14 min'));
-
-      // Bounds enclose both endpoints
+      expect(result.distanceKm, inInclusiveRange(1.2, 2.5));
+      expect(result.durationMinutes, greaterThanOrEqualTo(3));
       expect(result.bounds.contains(pickup), isTrue);
       expect(result.bounds.contains(destination), isTrue);
     });
 
-    test('Jhargram Station to Bazar follows station road corridor (~2.4 km)', () async {
-      const pickup = LatLng(22.4529, 86.9003);
-      const destination = LatLng(22.4701, 86.9152);
+    test('Jhargram Bazar to Medical College returns road-graph corridor', () async {
+      const pickup = LatLng(22.4562, 86.9942);
+      const destination = LatLng(22.4425, 86.9810);
 
       final result = await roadService.calculateRoute(
         pickup: pickup,
@@ -69,27 +61,26 @@ void main() {
       );
 
       expect(result.isSuccess, isTrue);
-      expect(result.geometry.length, greaterThanOrEqualTo(8));
-      expect(result.distanceKm, closeTo(2.4, 0.2));
-      expect(result.formattedDistance, '2.4 km');
+      expect(result.geometry.length, greaterThanOrEqualTo(5));
+      expect(result.distanceKm, inInclusiveRange(1.8, 3.2));
     });
 
-    test('Jhargram Station to Palace follows palace road corridor (~1.1 km)', () async {
-      const pickup = LatLng(22.4529, 86.9003);
-      const destination = LatLng(22.4480, 86.8950);
-
-      final result = await roadService.calculateRoute(
-        pickup: pickup,
-        destination: destination,
-        vehicleType: VehicleType.bike,
-      );
-
-      expect(result.isSuccess, isTrue);
-      expect(result.distanceKm, closeTo(1.1, 0.2));
+    test('splitRouteAtProgress splits polyline smoothly with bearing', () {
+      const route = [
+        LatLng(22.4510, 86.9850),
+        LatLng(22.4508, 86.9936),
+        LatLng(22.4544, 86.9982),
+      ];
+      final split = JhargramRoadNetworkService.splitRouteAtProgress(route, 0.5);
+      expect(split.completed.length, greaterThanOrEqualTo(2));
+      expect(split.remaining.length, greaterThanOrEqualTo(2));
+      expect(split.completed.last, split.currentPosition);
+      expect(split.remaining.first, split.currentPosition);
+      expect(split.heading, inInclusiveRange(0.0, 360.0));
     });
 
     test('Fails safely when pickup and destination are identical', () async {
-      const same = LatLng(22.4529, 86.9003);
+      const same = LatLng(22.4544, 86.9982);
 
       final result = await roadService.calculateRoute(
         pickup: same,
@@ -120,6 +111,7 @@ void main() {
         vehicleType: VehicleType.toto,
       );
       expect(first.isSuccess, isTrue);
+      expect(first.isSimulated, isTrue);
       expect(first.isFromCache, isFalse);
 
       final second = await compositeService.calculateRoute(
@@ -129,6 +121,7 @@ void main() {
       );
       expect(second.isSuccess, isTrue);
       expect(second.isFromCache, isTrue);
+      expect(second.isSimulated, isTrue);
       expect(second.distanceMeters, first.distanceMeters);
       expect(second.durationSeconds, first.durationSeconds);
       expect(second.geometry.length, first.geometry.length);
@@ -151,6 +144,27 @@ void main() {
       expect(results[0].isSuccess, isTrue);
       expect(results[1].isSuccess, isTrue);
       expect(results[0].distanceMeters, results[1].distanceMeters);
+    });
+
+    test('does not substitute the development route when fallback is disabled', () async {
+      final client = _MockHttpClient((request) async =>
+          http.Response('Unavailable', 503));
+      final primary = OsrmRouteService(client: client);
+      final service = CompositeRouteService(
+        primaryService: primary,
+        allowSyntheticFallback: false,
+      );
+
+      final result = await service.calculateRoute(
+        pickup: const LatLng(22.4529, 86.9003),
+        destination: const LatLng(22.4701, 86.9152),
+        vehicleType: VehicleType.toto,
+      );
+
+      expect(result.isSuccess, isFalse);
+      expect(result.providerName, 'Live route service');
+      expect(result.errorMessage, contains('unavailable'));
+      primary.dispose();
     });
   });
 

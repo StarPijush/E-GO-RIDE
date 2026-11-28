@@ -1,6 +1,6 @@
 # API contracts (v1)
 
-The Go API currently implements only `GET /health` and `GET /ready` (also specified in `api/openapi.yaml`). No business endpoint, RPC, webhook, or Realtime publication is implemented in Stage 0. Planned contracts follow `../toto-go-blueprint/13-API-CONTRACTS.md` plus its v2 additions; ride states follow normative `20-STATE-MACHINE.md`. Go request decoding rejects unknown fields and trailing JSON values.
+The Go API implements `GET /health`, `GET /ready`, and authenticated `GET/PUT /v1/me` (also specified in `api/openapi.yaml`). Other business endpoints, RPCs, webhooks, and Realtime publication remain unimplemented. Planned contracts follow `../toto-go-blueprint/13-API-CONTRACTS.md` plus its v2 additions; ride states follow normative `20-STATE-MACHINE.md`. Go request decoding rejects unknown fields and trailing JSON values.
 
 Global rules: Supabase JWT bearer authentication; actor identity comes from the verified JWT, never a caller-supplied user ID. Error envelope is `{error:{code,message,details?}}`. Mutations use `X-Idempotency-Key`; trip mutations also use `If-Match` revision. State mutation and outbox/event writes must be atomic. Validation failure does not mutate state.
 
@@ -8,14 +8,14 @@ Global rules: Supabase JWT bearer authentication; actor identity comes from the 
 |---|---|---|---|---|
 | Liveness | `GET /health` | None | none → `{status:"ok"}` | IMPLEMENTED |
 | Readiness | `GET /ready` | None | none → `{status:"ready"}` or safe 503 | IMPLEMENTED |
+| Read profile | `GET /v1/me` | Authenticated passenger/driver | none → own user, saved places, and notification contacts | Verified JWT subject and RLS transaction context | IMPLEMENTED |
+| Update profile | `PUT /v1/me` | Authenticated passenger/driver | `{display_name?, locale?}` → updated user | Unknown fields rejected; only `display_name` and `locale` are writable; locale limited to `bn`/`en` | IMPLEMENTED |
 
 | Operation | Method | Auth / role | Request → response | Validation, authorization, idempotency | Status |
 |---|---|---|---|---|---|
 | Request OTP | `POST /auth/otp/request` | Public, rate-limited | `{phone}` → `{cooldown_seconds}` | E.164; invalid/unsupported phone, 429 limit; no request-key requirement | CONTRACT_ONLY |
 | Verify OTP | `POST /auth/otp/verify` | Public, rate-limited | `{phone, code}` → access/refresh token + profile | 6 digits; ≤3 attempts/request, lockout after limit; replay policy per Auth provider | CONTRACT_ONLY |
 | Refresh session | `POST /auth/refresh` | Valid refresh token | `{refresh_token}` → rotated access/refresh token | invalid/expired token; provider rotation policy | CONTRACT_ONLY |
-| Read profile | `GET /me` | Authenticated passenger/driver | none → own user/profile/saved places/contacts | JWT identity only; no caller-supplied profile id | CONTRACT_ONLY |
-| Update profile | `PUT /me` | Authenticated passenger/driver | allowed profile fields → updated own profile | role/admin fields rejected; body schema + own-row authorization | CONTRACT_ONLY |
 | Read config | `GET /app-config` | Authenticated | none → typed config + ETag | 304 on matching ETag; read-only | CONTRACT_ONLY |
 | Set driver availability | `POST /driver/status` | Approved driver | `{online:boolean}` → current status | approval + fresh heartbeat; unapproved/expired docs; idempotent desired-state write | CONTRACT_ONLY |
 | Read pending offer | `GET /driver/offers/pending` | Approved driver | none → own offer or null | offer ownership; no passenger address before acceptance | CONTRACT_ONLY |

@@ -1,7 +1,6 @@
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
-import 'package:flutter_map/flutter_map.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:provider/provider.dart';
@@ -10,6 +9,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:e_go/app/app_state.dart';
 import 'package:e_go/app/router.dart';
 import 'package:e_go/app/theme/theme.dart';
+import 'package:e_go/core/maps/ego_map_view.dart';
 import 'package:e_go/features/booking/presentation/place_order_screen.dart';
 import 'package:e_go/features/home/presentation/home_screen.dart';
 import 'package:e_go/features/home/presentation/widgets/destination_search_card.dart';
@@ -21,8 +21,6 @@ import 'package:e_go/features/location/domain/location_model.dart';
 import 'package:e_go/features/location/presentation/location_selection_screen.dart';
 import 'package:e_go/shared/shell/ego_main_shell.dart';
 import 'package:e_go/shared/widgets/ego_gooey_bottom_navigation.dart';
-
-import '../helpers/test_tile_provider.dart';
 
 const _recent = SavedLocation(
   id: 'recent-test',
@@ -61,7 +59,7 @@ void main() {
       value: state,
       child: MaterialApp(
         theme: EGoTheme.light,
-        home: home ?? EGoHomeScreen(tileProvider: TestTileProvider()),
+        home: home ?? EGoHomeScreen(),
         onGenerateRoute: onGenerateRoute ?? EGoRouter.generateRoute,
       ),
     );
@@ -74,7 +72,7 @@ void main() {
     await tester.pumpWidget(app(state));
     await tester.pumpAndSettle();
 
-    expect(find.byType(FlutterMap), findsOneWidget);
+    expect(find.byType(EGoMapView), findsOneWidget);
     expect(find.text('Where to?'), findsOneWidget);
     expect(find.text('Choose your destination'), findsOneWidget);
     expect(find.byType(DestinationSearchCard), findsOneWidget);
@@ -205,7 +203,7 @@ void main() {
           if (settings.name == EGoRouter.placeOrder) {
             return MaterialPageRoute(
               builder: (_) =>
-                  PlaceOrderScreen(tileProvider: TestTileProvider()),
+                  PlaceOrderScreen(),
             );
           }
           return EGoRouter.generateRoute(settings);
@@ -232,7 +230,7 @@ void main() {
   testWidgets('shell owns the global navigation on Home', (tester) async {
     final state = AppState();
     await tester.pumpWidget(
-      app(state, home: EGoMainShell(tileProvider: TestTileProvider())),
+      app(state, home: EGoMainShell()),
     );
     await tester.pumpAndSettle();
 

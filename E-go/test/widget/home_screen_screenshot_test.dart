@@ -16,8 +16,6 @@ import 'package:e_go/features/location/data/current_location_service.dart';
 import 'package:e_go/features/location/data/recent_destinations_store.dart';
 import 'package:e_go/shared/shell/ego_main_shell.dart';
 
-import '../helpers/test_tile_provider.dart';
-
 class _FakeAvailableLocationService implements CurrentLocationService {
   const _FakeAvailableLocationService();
 
@@ -122,7 +120,7 @@ void main() {
             child: SizedBox(
               width: size.width,
               height: size.height,
-              child: EGoMainShell(tileProvider: TestTileProvider()),
+              child: EGoMainShell(),
             ),
           ),
         ),
@@ -194,7 +192,7 @@ void main() {
             child: SizedBox(
               width: size.width,
               height: size.height,
-              child: EGoMainShell(tileProvider: TestTileProvider()),
+              child: EGoMainShell(),
             ),
           ),
         ),
@@ -254,7 +252,7 @@ void main() {
             home: SizedBox(
               width: size.width,
               height: size.height,
-              child: EGoMainShell(tileProvider: TestTileProvider()),
+              child: EGoMainShell(),
             ),
           ),
         ),

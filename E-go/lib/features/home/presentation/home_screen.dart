@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:flutter_map/flutter_map.dart';
 import 'package:provider/provider.dart';
 
 import 'package:e_go/app/app_state.dart';
@@ -24,10 +23,7 @@ import 'package:e_go/features/location/domain/location_model.dart';
 /// - 2x2 grid of 4 Popular Destinations in Jhargram
 /// - Full functional integration into shared E-GO booking state
 class EGoHomeScreen extends StatefulWidget {
-  const EGoHomeScreen({super.key, this.tileProvider});
-
-  /// Injectable for tests so no network tiles are requested.
-  final TileProvider? tileProvider;
+  const EGoHomeScreen({super.key});
 
   @override
   State<EGoHomeScreen> createState() => _EGoHomeScreenState();
@@ -121,7 +117,7 @@ class _EGoHomeScreenState extends State<EGoHomeScreen> {
                 left: 0,
                 right: 0,
                 height: mapHeight,
-                child: HomeMapView(tileProvider: widget.tileProvider),
+                child: HomeMapView(),
               ),
               Positioned(
                 top: sheetTop,

@@ -1,11 +1,13 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
-import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:provider/provider.dart';
 
 import 'package:e_go/app/app_state.dart';
 import 'package:e_go/app/theme/index.dart';
 import 'package:e_go/core/booking_validation.dart';
+import 'package:e_go/core/maps/ego_map_view.dart';
 import 'package:e_go/features/location/data/location_repository.dart';
 import 'package:e_go/features/location/domain/location_model.dart';
 import 'package:e_go/features/location/presentation/location_search_delegate.dart';
@@ -22,13 +24,12 @@ class MapLocationPickerScreen extends StatefulWidget {
   const MapLocationPickerScreen({
     super.key,
     required this.target,
-    this.tileProvider,
+    this.locationRepository,
   });
 
   final LocationSelectionTarget target;
 
-  /// Injectable for tests so no network tiles are requested.
-  final TileProvider? tileProvider;
+  final LocationRepository? locationRepository;
 
   @override
   State<MapLocationPickerScreen> createState() =>
@@ -43,18 +44,22 @@ class MapLocationPickerResult {
 }
 
 class _MapLocationPickerScreenState extends State<MapLocationPickerScreen> {
-  final MapController _mapController = MapController();
-  final LocationRepository _repository = LocationRepository();
+  final EGoMapController _mapController = EGoMapController();
+  late final LocationRepository _repository;
+  Timer? _reverseGeocodeTimer;
+  Timer? _ignoreCameraTimer;
+  int _reverseGeocodeRequest = 0;
 
   late LocationSelectionTarget _target;
   SavedLocation? _candidate;
   LatLng _centerCoordinate = MockData.jhargramCenter;
   bool _isLocating = false;
-  bool _mapReady = false;
+  bool _ignoreCameraChanges = false;
 
   @override
   void initState() {
     super.initState();
+    _repository = widget.locationRepository ?? LocationRepository();
     _target = widget.target;
     final appState = context.read<AppState>();
     _candidate = _savedFor(appState, _target);
@@ -76,22 +81,49 @@ class _MapLocationPickerScreenState extends State<MapLocationPickerScreen> {
       ? LocationSelectionTarget.destination
       : LocationSelectionTarget.pickup;
 
-  void _handleMapReady() {
-    _mapReady = true;
-  }
-
   void _moveMap(LatLng point) {
-    if (!_mapReady) return;
-    try {
-      _mapController.move(point, 16);
-    } catch (_) {
-      // The map can be mid-disposal when a search result returns.
-    }
+    _ignoreCameraChanges = true;
+    _ignoreCameraTimer?.cancel();
+    _mapController.move(point, 16);
+    _ignoreCameraTimer = Timer(const Duration(milliseconds: 500), () {
+      _ignoreCameraChanges = false;
+    });
   }
 
-  void _onMapPositionChanged(MapCamera camera, bool hasGesture) {
-    if (!hasGesture || !isValidCoordinate(camera.center)) return;
-    setState(() => _candidate = _pinned(camera.center));
+  void _onMapCenterChanged(LatLng coordinate) {
+    if (_ignoreCameraChanges || !isValidCoordinate(coordinate)) return;
+    setState(() => _candidate = _pinned(coordinate));
+    _reverseGeocodeTimer?.cancel();
+    final request = ++_reverseGeocodeRequest;
+    _reverseGeocodeTimer = Timer(const Duration(milliseconds: 450), () {
+      _resolveAddress(coordinate, request);
+    });
+  }
+
+  Future<void> _resolveAddress(LatLng coordinate, int request) async {
+    ReverseGeocodeResult? result;
+    try {
+      result = await _repository.reverseGeocode(coordinate);
+    } catch (_) {
+      return;
+    }
+    if (!mounted ||
+        request != _reverseGeocodeRequest ||
+        result == null ||
+        result.name.trim().isEmpty) {
+      return;
+    }
+    final resolved = result;
+    setState(() {
+      _candidate = SavedLocation(
+        id: 'map-${_target.name}-${coordinate.latitude.toStringAsFixed(5)}-${coordinate.longitude.toStringAsFixed(5)}',
+        label: resolved.name,
+        subtitle: resolved.address,
+        coordinate: coordinate,
+        icon: Icons.location_on,
+        type: PlaceType.other,
+      );
+    });
   }
 
   SavedLocation _pinned(LatLng coordinate) {
@@ -111,6 +143,7 @@ class _MapLocationPickerScreenState extends State<MapLocationPickerScreen> {
     if (target == _target) return;
 
     final appState = context.read<AppState>();
+    _cancelReverseGeocode();
     final candidate = _savedFor(appState, target);
     final other = _otherTarget(target);
     final center =
@@ -126,17 +159,32 @@ class _MapLocationPickerScreenState extends State<MapLocationPickerScreen> {
     _moveMap(center);
   }
 
+  void _cancelReverseGeocode() {
+    _reverseGeocodeTimer?.cancel();
+    _ignoreCameraTimer?.cancel();
+    _reverseGeocodeRequest++;
+  }
+
+  @override
+  void dispose() {
+    _cancelReverseGeocode();
+    super.dispose();
+  }
+
   Future<void> _openSearch() async {
     final result = await showSearch<LocationSearchResult?>(
       context: context,
       delegate: EGoLocationSearchDelegate(repository: _repository),
     );
     if (!mounted || result == null) return;
+    _cancelReverseGeocode();
 
     final location = SavedLocation(
       id: result.id,
       label: result.name,
-      subtitle: result.address,
+      subtitle: result.hasUnverifiedCoordinates
+          ? '${result.address} · Coordinates unverified'
+          : result.address,
       coordinate: result.coordinate,
       icon: iconForPlaceType(result.type),
       type: result.type,
@@ -152,6 +200,7 @@ class _MapLocationPickerScreenState extends State<MapLocationPickerScreen> {
   Future<void> _useCurrentLocation() async {
     if (_isLocating) return;
 
+    _cancelReverseGeocode();
     setState(() => _isLocating = true);
     final appState = context.read<AppState>();
     await appState.refreshCurrentLocation();
@@ -224,22 +273,12 @@ class _MapLocationPickerScreenState extends State<MapLocationPickerScreen> {
       ),
       body: Stack(
         children: [
-          FlutterMap(
-            mapController: _mapController,
-            options: MapOptions(
-              initialCenter: _centerCoordinate,
-              initialZoom: 16,
-              backgroundColor: EGoColors.surfaceVariant,
-              onMapReady: _handleMapReady,
-              onPositionChanged: _onMapPositionChanged,
-            ),
-            children: [
-              TileLayer(
-                urlTemplate: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
-                userAgentPackageName: 'com.ego.customer',
-                tileProvider: widget.tileProvider,
-              ),
-            ],
+          EGoMapView(
+            initialCenter: _centerCoordinate,
+            initialZoom: 16,
+            cameraBottomPadding: 170,
+            controller: _mapController,
+            onCameraCenterChanged: _onMapCenterChanged,
           ),
 
           IgnorePointer(

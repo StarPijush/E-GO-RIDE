@@ -1,17 +1,19 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
-import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:provider/provider.dart';
 import 'package:e_go/app/app_state.dart';
 import 'package:e_go/app/router.dart';
 import 'package:e_go/app/theme/index.dart';
+import 'package:e_go/core/maps/ego_map_view.dart';
 import 'package:e_go/core/mock_pricing.dart';
+import 'package:e_go/features/drivers/data/driver_simulation_engine.dart';
+import 'package:e_go/features/drivers/domain/models/nearby_driver.dart';
+import 'package:e_go/features/routing/data/services/jhargram_road_network_service.dart';
 import 'package:e_go/mock_data/mock_data.dart';
-import 'package:e_go/shared/widgets/location_components.dart';
 
-/// E-GO ride tracking screen.
-/// Shows simulated driver movement on map.
+/// E-GO live ride tracking screen backed by the shared [DriverSimulationEngine]
+/// and Jhargram road-following polylines.
 class RideTrackingScreen extends StatefulWidget {
   const RideTrackingScreen({super.key});
 
@@ -20,17 +22,38 @@ class RideTrackingScreen extends StatefulWidget {
 }
 
 class _RideTrackingScreenState extends State<RideTrackingScreen> {
-  final MapController _mapController = MapController();
+  final EGoMapController _mapController = EGoMapController();
   Timer? _tripTimer;
-  int _tripProgress = 0; // 0-100
+  int _tripProgress = 0; // 0-100 (0-40 approach, 50-100 on trip)
   bool _driverArrived = false;
   bool _tripStarted = false;
+  bool _followDriver = true;
   LatLng _driverPosition = MockData.jhargramCenter;
+  double _driverHeading = 0.0;
+  List<LatLng> _completedRoute = const [];
+  List<LatLng> _remainingRoute = const [];
 
   @override
   void initState() {
     super.initState();
+    _initRouteAndDriver();
     _simulateDriverMovement();
+  }
+
+  void _initRouteAndDriver() {
+    final appState = context.read<AppState>();
+    final pickup =
+        appState.pickupLocation?.coordinate ?? MockData.jhargramCenter;
+    final dest =
+        appState.destinationLocation?.coordinate ?? MockData.jhargramCenter;
+    final assignedStart = appState.assignedNearbyDriver?.coordinate ??
+        LatLng(pickup.latitude + 0.003, pickup.longitude + 0.002);
+    _driverPosition = assignedStart;
+    _driverHeading = DriverSimulationEngine.computeBearingDegrees(
+      assignedStart,
+      pickup,
+    );
+    _remainingRoute = appState.currentRoute?.geometry ?? [pickup, dest];
   }
 
   void _simulateDriverMovement() {
@@ -39,9 +62,11 @@ class _RideTrackingScreenState extends State<RideTrackingScreen> {
         appState.pickupLocation?.coordinate ?? MockData.jhargramCenter;
     final dest =
         appState.destinationLocation?.coordinate ?? MockData.jhargramCenter;
+    final assignedStart = _driverPosition;
+    final fullTripRoute = appState.currentRoute?.geometry ?? [pickup, dest];
 
     // Phase 1: Driver approaches pickup (0-40%)
-    // Phase 2: Trip in progress (40-100%)
+    // Phase 2: Trip in progress along road corridor (50-100%)
     _tripTimer = Timer.periodic(const Duration(seconds: 2), (timer) {
       if (!mounted) {
         timer.cancel();
@@ -51,16 +76,32 @@ class _RideTrackingScreenState extends State<RideTrackingScreen> {
         _tripProgress = (_tripProgress + 5).clamp(0, 100);
 
         if (_tripProgress <= 40) {
-          // Move driver toward pickup
-          final t = _tripProgress / 40;
-          _driverPosition = LatLng(
-            MockData.jhargramCenter.latitude +
-                (pickup.latitude - MockData.jhargramCenter.latitude) * t,
-            MockData.jhargramCenter.longitude +
-                (pickup.longitude - MockData.jhargramCenter.longitude) * t,
+          final t = _tripProgress / 40.0;
+          final nextPos = LatLng(
+            assignedStart.latitude +
+                (pickup.latitude - assignedStart.latitude) * t,
+            assignedStart.longitude +
+                (pickup.longitude - assignedStart.longitude) * t,
+          );
+          _driverHeading = DriverSimulationEngine.computeBearingDegrees(
+            _driverPosition,
+            nextPos,
+          );
+          _driverPosition = nextPos;
+          _completedRoute = const [];
+          _remainingRoute = fullTripRoute;
+          appState.updateAssignedDriverProgress(
+            coordinate: _driverPosition,
+            headingDegrees: _driverHeading,
+            status: NearbyDriverStatus.arriving,
           );
         } else if (_tripProgress == 45 && !_driverArrived) {
           _driverArrived = true;
+          _driverPosition = pickup;
+          appState.updateAssignedDriverProgress(
+            coordinate: pickup,
+            status: NearbyDriverStatus.arrived,
+          );
           appState.driverArrived();
           ScaffoldMessenger.of(context).showSnackBar(
             const SnackBar(
@@ -71,13 +112,29 @@ class _RideTrackingScreenState extends State<RideTrackingScreen> {
         } else if (_tripProgress == 50 && !_tripStarted) {
           _tripStarted = true;
           appState.startTrip();
-        } else if (_tripProgress > 50) {
-          // Move driver toward destination
-          final t = (_tripProgress - 50) / 50;
-          _driverPosition = LatLng(
-            pickup.latitude + (dest.latitude - pickup.latitude) * t,
-            pickup.longitude + (dest.longitude - pickup.longitude) * t,
+          appState.updateAssignedDriverProgress(
+            coordinate: pickup,
+            status: NearbyDriverStatus.onTrip,
           );
+        } else if (_tripProgress > 50) {
+          final tripT = (_tripProgress - 50) / 50.0;
+          final split = JhargramRoadNetworkService.splitRouteAtProgress(
+            fullTripRoute,
+            tripT,
+          );
+          _completedRoute = split.completed;
+          _remainingRoute = split.remaining;
+          _driverPosition = split.currentPosition;
+          _driverHeading = split.heading;
+          appState.updateAssignedDriverProgress(
+            coordinate: _driverPosition,
+            headingDegrees: _driverHeading,
+            status: NearbyDriverStatus.onTrip,
+          );
+        }
+
+        if (_followDriver) {
+          _mapController.move(_driverPosition, 15.2);
         }
 
         if (_tripProgress >= 100) {
@@ -112,69 +169,51 @@ class _RideTrackingScreenState extends State<RideTrackingScreen> {
     final vehicle = appState.selectedVehicle;
 
     final statusText = !_driverArrived
-        ? 'Driver arriving...'
+        ? 'Driver arriving · ${((40 - _tripProgress) / 10).ceil().clamp(1, 5)} min'
         : !_tripStarted
-        ? 'Driver arrived'
-        : 'Trip in progress';
+            ? 'Driver arrived · Share PIN 4829'
+            : 'On trip · ${((100 - _tripProgress) / 5).ceil().clamp(1, 15)} min left';
 
     return Scaffold(
       body: Stack(
         children: [
           // Map
-          FlutterMap(
-            mapController: _mapController,
-            options: MapOptions(initialCenter: pickup, initialZoom: 14.5),
-            children: [
-              TileLayer(
-                urlTemplate: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
-                userAgentPackageName: 'com.ego.customer',
+          EGoMapView(
+            initialCenter: _driverPosition,
+            initialZoom: 15.0,
+            controller: _mapController,
+            completedRoute: _completedRoute,
+            route: _remainingRoute.isNotEmpty ? _remainingRoute : [pickup, dest],
+            fitRouteOnUpdate: false,
+            cameraBottomPadding: 220,
+            attributionBottomPadding: 224,
+            onCameraCenterChanged: (_) {
+              if (_followDriver) {
+                setState(() => _followDriver = false);
+              }
+            },
+            vehicles: [
+              EGoVehicleMarker(
+                id: driver?.id ?? 'assigned-driver',
+                coordinate: _driverPosition,
+                headingDegrees: _driverHeading,
+                kind: vehicle?.type == VehicleType.bike
+                    ? EGoVehicleMarkerKind.bike
+                    : EGoVehicleMarkerKind.toto,
               ),
-              MarkerLayer(
-                markers: [
-                  Marker(
-                    point: pickup,
-                    width: 32,
-                    height: 32,
-                    child: const Icon(
-                      Icons.circle,
-                      color: EGoColors.brandSecondary,
-                      size: 24,
-                    ),
-                  ),
-                  Marker(
-                    point: dest,
-                    width: 40,
-                    height: 40,
-                    child: const EGoDestinationMarker(size: 36),
-                  ),
-                  Marker(
-                    point: _driverPosition,
-                    width: 40,
-                    height: 40,
-                    child: Container(
-                      decoration: const BoxDecoration(
-                        color: EGoColors.brandYellow,
-                        shape: BoxShape.circle,
-                        boxShadow: [
-                          BoxShadow(
-                            color: EGoColors.shadow,
-                            blurRadius: 4,
-                            offset: Offset(0, 2),
-                          ),
-                        ],
-                      ),
-                      child: Center(
-                        child: vehicle?.type == VehicleType.toto
-                            ? const EgoLogo.icon(height: 20)
-                            : Icon(
-                                vehicle?.iconData ?? Icons.two_wheeler,
-                                color: EGoColors.brandBlack,
-                                size: 22,
-                              ),
-                      ),
-                    ),
-                  ),
-                ],
+            ],
+            markers: [
+              EGoMapMarker(
+                coordinate: pickup,
+                color: EGoColors.brandSecondary,
+                label: 'P',
+                radius: 9,
+              ),
+              EGoMapMarker(
+                coordinate: dest,
+                color: const Color(0xFFE11D48),
+                label: 'D',
+                radius: 9,
               ),
             ],
           ),
@@ -195,21 +234,70 @@ class _RideTrackingScreenState extends State<RideTrackingScreen> {
                         borderRadius: BorderRadius.circular(
                           EGoSpacing.radiusPill,
                         ),
-                        boxShadow: [
+                        boxShadow: const [
                           BoxShadow(
                             color: EGoColors.mapControlShadow,
                             blurRadius: 8,
                           ),
                         ],
                       ),
-                      child: Text(
-                        statusText,
-                        style: EGoTypography.titleSmall,
-                        textAlign: TextAlign.center,
+                      child: Row(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          Container(
+                            width: 8,
+                            height: 8,
+                            decoration: BoxDecoration(
+                              color: !_driverArrived
+                                  ? EGoColors.brandYellowDark
+                                  : const Color(0xFF10B981),
+                              shape: BoxShape.circle,
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          Flexible(
+                            child: Text(
+                              statusText,
+                              style: EGoTypography.titleSmall,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              textAlign: TextAlign.center,
+                            ),
+                          ),
+                        ],
                       ),
                     ),
                   ),
                 ],
+              ),
+            ),
+          ),
+          // Floating follow / recenter control cleanly above bottom driver panel
+          Positioned(
+            right: 16,
+            bottom: 230,
+            child: Tooltip(
+              message: 'Follow driver',
+              child: Material(
+                color: _followDriver ? EGoColors.brandNavy : Colors.white,
+                shape: const CircleBorder(),
+                elevation: 3,
+                child: InkWell(
+                  customBorder: const CircleBorder(),
+                  onTap: () {
+                    setState(() => _followDriver = true);
+                    _mapController.move(_driverPosition, 15.2);
+                  },
+                  child: SizedBox(
+                    width: 44,
+                    height: 44,
+                    child: Icon(
+                      Icons.my_location,
+                      size: 20,
+                      color: _followDriver ? Colors.white : EGoColors.brandNavy,
+                    ),
+                  ),
+                ),
               ),
             ),
           ),
@@ -241,7 +329,6 @@ class _RideTrackingScreenState extends State<RideTrackingScreen> {
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  // Handle bar
                   Container(
                     width: 40,
                     height: 4,
@@ -251,7 +338,6 @@ class _RideTrackingScreenState extends State<RideTrackingScreen> {
                     ),
                   ),
                   const SizedBox(height: EGoSpacing.lg),
-                  // Progress bar
                   LinearProgressIndicator(
                     value: _tripProgress / 100,
                     backgroundColor: EGoColors.grey200,
@@ -262,7 +348,6 @@ class _RideTrackingScreenState extends State<RideTrackingScreen> {
                     borderRadius: BorderRadius.circular(2),
                   ),
                   const SizedBox(height: EGoSpacing.md),
-                  // Driver info
                   Row(
                     children: [
                       Container(
@@ -288,10 +373,12 @@ class _RideTrackingScreenState extends State<RideTrackingScreen> {
                               style: EGoTypography.titleSmall,
                             ),
                             Text(
-                              driver?.vehicleNumber ?? '',
+                              '${driver?.vehicleName ?? ''} · ${driver?.vehicleNumber ?? ''}',
                               style: EGoTypography.bodySmall.copyWith(
                                 color: EGoColors.grey500,
                               ),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
                             ),
                           ],
                         ),
@@ -324,7 +411,6 @@ class _RideTrackingScreenState extends State<RideTrackingScreen> {
                     ],
                   ),
                   const SizedBox(height: EGoSpacing.md),
-                  // Destination reminder
                   Row(
                     children: [
                       const Icon(
@@ -373,7 +459,7 @@ class _TrackingActionButton extends StatelessWidget {
       child: Container(
         width: 40,
         height: 40,
-        decoration: BoxDecoration(
+        decoration: const BoxDecoration(
           color: EGoColors.brandPrimaryLight,
           shape: BoxShape.circle,
         ),

@@ -32,9 +32,25 @@ void main() {
       expect(searchStation, isNotEmpty);
       expect(searchStation.first.name, contains('Station'));
 
+      final searchChandipur = await repo.searchPlaces('চাঁদিপুর');
+      expect(searchChandipur, isNotEmpty);
+      expect(searchChandipur.first.name, 'Chandipur');
+
+      final searchBachurdoba = await repo.searchPlaces('Bachurdoba');
+      expect(searchBachurdoba, isNotEmpty);
+
       final searchEmpty = await repo.searchPlaces('NonExistentPlaceXYZ');
       expect(searchEmpty, isEmpty);
     });
+
+    test(
+      'Location repository exposes reverse-geocoding fallback without inventing a place',
+      () async {
+        final repo = LocationRepository();
+        final result = await repo.reverseGeocode(const LatLng(22.45, 86.90));
+        expect(result, isNull);
+      },
+    );
 
     test(
       'Vehicle repository returns Bike and Toto options with valid pricing',

@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'package:flutter/foundation.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:e_go/core/mock_pricing.dart';
 import '../../domain/models/route_result.dart';
@@ -7,31 +8,43 @@ import 'jhargram_road_network_service.dart';
 import 'osrm_route_service.dart';
 import 'platform_env.dart';
 
-/// Production-ready composite route service featuring:
+/// Route service wrapper featuring:
 /// - In-memory LRU route cache
 /// - Request deduplication (in-flight request sharing)
-/// - Safe fallback to local Jhargram road network engine on network/timeout errors
-/// - Stale response protection
-/// - Cross-platform compatibility (Web, Android, iOS)
+/// - Debug-only fallback to the local Jhargram route simulator
+/// - Explicit route-unavailable results when providers fail
 class CompositeRouteService implements RouteService {
   CompositeRouteService({
     RouteService? primaryService,
     RouteService? fallbackService,
-  }) : _primary = primaryService ?? OsrmRouteService(),
-       _fallback = fallbackService ?? const JhargramRoadNetworkService();
+    bool? allowSyntheticFallback,
+  }) : _primary = primaryService ?? _defaultPrimaryService(),
+       _fallback = fallbackService ?? const JhargramRoadNetworkService(),
+       _allowSyntheticFallback = allowSyntheticFallback ?? kDebugMode;
 
   final RouteService _primary;
   final RouteService _fallback;
+  final bool _allowSyntheticFallback;
+
+  @override
+  String get cacheIdentity =>
+      'composite:${_primary.cacheIdentity}:synthetic=$_allowSyntheticFallback';
 
   final Map<String, RouteResult> _cache = {};
   final Map<String, Future<RouteResult>> _inFlight = {};
 
   static const int _maxCacheEntries = 64;
 
-  String _cacheKey(LatLng pickup, LatLng destination, VehicleType? vehicleType) {
-    return '${pickup.latitude.toStringAsFixed(4)},${pickup.longitude.toStringAsFixed(4)}->'
-        '${destination.latitude.toStringAsFixed(4)},${destination.longitude.toStringAsFixed(4)}'
-        ':${vehicleType?.name ?? 'default'}';
+  String _cacheKey(
+    LatLng pickup,
+    LatLng destination,
+    VehicleType? vehicleType,
+  ) {
+    return '${pickup.latitude.toStringAsFixed(6)},${pickup.longitude.toStringAsFixed(6)}->'
+        '${destination.latitude.toStringAsFixed(6)},${destination.longitude.toStringAsFixed(6)}'
+        ':${vehicleType?.name ?? 'default'}'
+        '|primary:${_primary.cacheIdentity}|fallback:${_fallback.cacheIdentity}'
+        '|synthetic:$_allowSyntheticFallback';
   }
 
   @override
@@ -45,8 +58,10 @@ class CompositeRouteService implements RouteService {
     // 1. Check in-memory cache
     if (_cache.containsKey(key)) {
       final cached = _cache[key]!;
-      // Cache valid for 30 minutes
-      if (DateTime.now().difference(cached.timestamp).inMinutes < 30) {
+      final age = DateTime.now().difference(cached.timestamp);
+      if (!age.isNegative && age < const Duration(minutes: 30)) {
+        _cache.remove(key);
+        _cache[key] = cached;
         return RouteResult(
           geometry: cached.geometry,
           distanceMeters: cached.distanceMeters,
@@ -57,8 +72,10 @@ class CompositeRouteService implements RouteService {
           providerName: '${cached.providerName} (Cached)',
           timestamp: cached.timestamp,
           isFromCache: true,
+          isSimulated: cached.isSimulated,
         );
       }
+      _cache.remove(key);
     }
 
     // 2. In-flight request deduplication
@@ -70,7 +87,6 @@ class CompositeRouteService implements RouteService {
       pickup: pickup,
       destination: destination,
       vehicleType: vehicleType,
-      key: key,
     );
 
     _inFlight[key] = future;
@@ -93,10 +109,9 @@ class CompositeRouteService implements RouteService {
     required LatLng pickup,
     required LatLng destination,
     VehicleType? vehicleType,
-    required String key,
   }) async {
     // In flutter test environments, immediately route via local road network
-    if (isFlutterTest()) {
+    if (_allowSyntheticFallback && isFlutterTest()) {
       return await _fallback.calculateRoute(
         pickup: pickup,
         destination: destination,
@@ -111,14 +126,48 @@ class CompositeRouteService implements RouteService {
         vehicleType: vehicleType,
       );
     } catch (_) {
-      return await _fallback.calculateRoute(
+      if (_allowSyntheticFallback) {
+        try {
+          return await _fallback.calculateRoute(
+            pickup: pickup,
+            destination: destination,
+            vehicleType: vehicleType,
+          );
+        } catch (_) {
+          // Fall through to one explicit unavailable result.
+        }
+      }
+      return RouteResult.failed(
+        errorMessage: 'Live route service is unavailable. Please try again.',
         pickup: pickup,
         destination: destination,
-        vehicleType: vehicleType,
+        providerName: 'Live route service',
       );
     }
   }
 
   /// Clears route cache.
   void clearCache() => _cache.clear();
+}
+
+RouteService _defaultPrimaryService() =>
+    kDebugMode ? OsrmRouteService() : const UnavailableRouteService();
+
+class UnavailableRouteService implements RouteService {
+  const UnavailableRouteService();
+
+  @override
+  String get cacheIdentity => 'routing-not-configured';
+
+  @override
+  Future<RouteResult> calculateRoute({
+    required LatLng pickup,
+    required LatLng destination,
+    VehicleType? vehicleType,
+  }) async => RouteResult.failed(
+    errorMessage: 'Live route service is not configured for this build.',
+    pickup: pickup,
+    destination: destination,
+    providerName: 'Unavailable',
+  );
 }

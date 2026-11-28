@@ -8,6 +8,7 @@
 import 'dart:async';
 
 import 'package:flutter/foundation.dart';
+import 'package:latlong2/latlong.dart';
 import 'package:e_go/core/booking_stage.dart';
 import 'package:e_go/core/booking_state.dart';
 import 'package:e_go/core/booking_validation.dart';
@@ -20,13 +21,16 @@ import 'package:e_go/features/booking/data/vehicle_repository.dart';
 import 'package:e_go/features/booking/data/driver_repository.dart';
 import 'package:e_go/features/booking/data/booking_repository.dart';
 import 'package:e_go/features/booking/domain/place_order_result.dart';
+import 'package:e_go/features/drivers/data/driver_simulation_engine.dart';
+import 'package:e_go/features/drivers/data/nearby_driver_repository.dart';
+import 'package:e_go/features/drivers/domain/models/nearby_driver.dart';
 import 'package:e_go/features/location/data/current_location_service.dart';
 import 'package:e_go/features/location/data/recent_destinations_store.dart';
 import 'package:e_go/features/location/domain/location_model.dart';
 import 'package:e_go/features/notifications/data/notification_repository.dart';
 import 'package:e_go/features/routing/domain/models/route_result.dart';
 import 'package:e_go/features/routing/domain/services/route_service.dart';
-import 'package:e_go/features/routing/data/services/caching_route_service.dart';
+import 'package:e_go/features/routing/data/services/jhargram_road_network_service.dart';
 
 class AppState extends ChangeNotifier {
   AppState({
@@ -37,16 +41,23 @@ class AppState extends ChangeNotifier {
     CurrentLocationService? currentLocationService,
     RecentDestinationsStore? recentDestinationsStore,
     RouteService? routeService,
+    DriverSimulationEngine? driverSimulationEngine,
     this.driverSearchDelay = const Duration(seconds: 4),
   }) : _customerRepo = authRepository ?? createAuthRepository(),
        _vehicleRepo = vehicleRepository ?? MockVehicleRepository(),
        _driverRepo = driverRepository ?? MockDriverRepository(),
        _bookingRepo = bookingRepository ?? MockBookingRepository(),
        _currentLocationService =
-           currentLocationService ?? const UnavailableCurrentLocationService(),
+           currentLocationService ?? const GeolocatorCurrentLocationService(),
        _recentDestinationsStore =
            recentDestinationsStore ?? RecentDestinationsStore(),
-       _routeService = routeService ?? CompositeRouteService() {
+       _routeService = routeService ?? const JhargramRoadNetworkService(),
+       _useNearbyDriverAssignment = driverRepository == null,
+       _driverSimulationEngine =
+           driverSimulationEngine ??
+           DriverSimulationEngine(
+             repository: const MockNearbyDriverRepository(),
+           ) {
     _init();
   }
 
@@ -58,6 +69,8 @@ class AppState extends ChangeNotifier {
   final CurrentLocationService _currentLocationService;
   final RecentDestinationsStore _recentDestinationsStore;
   final RouteService _routeService;
+  final bool _useNearbyDriverAssignment;
+  final DriverSimulationEngine _driverSimulationEngine;
   final MockNotificationRepository _notificationRepo =
       MockNotificationRepository();
 
@@ -96,6 +109,7 @@ class AppState extends ChangeNotifier {
   OrderSubmissionState _submissionState = OrderSubmissionState.idle;
   String? _createdOrderId;
   MockDriver? _assignedDriver;
+  String? _assignedNearbyDriverId;
   RideRecord? _currentRide;
   PaymentMethod _paymentMethod = PaymentMethod.cash;
 
@@ -124,6 +138,8 @@ class AppState extends ChangeNotifier {
   List<VehicleOption> get availableVehicles =>
       List<VehicleOption>.unmodifiable(_availableVehicles);
   MockDriver? get assignedDriver => _assignedDriver;
+  NearbyDriver? get assignedNearbyDriver =>
+      _driverSimulationEngine.driverById(_assignedNearbyDriverId);
   RideRecord? get currentRide => _currentRide;
   PaymentMethod get paymentMethod => _paymentMethod;
   bool get vehiclesLoading => _fareState == FareCalculationState.loading;
@@ -160,6 +176,36 @@ class AppState extends ChangeNotifier {
   );
 
   CurrentLocationState get currentLocation => _currentLocation;
+  List<NearbyDriver> get nearbyDrivers => _driverSimulationEngine.drivers;
+  Listenable get nearbyDriverListenable => _driverSimulationEngine;
+
+  int estimatedArrivalMinutes(VehicleType type) =>
+      _driverSimulationEngine.estimatedPickupEta(type, _pickupLocation?.coordinate);
+
+  void updateAssignedDriverProgress({
+    LatLng? coordinate,
+    double? headingDegrees,
+    NearbyDriverStatus? status,
+  }) {
+    final driverId = _assignedNearbyDriverId;
+    if (driverId == null) return;
+    _driverSimulationEngine.updateDriverState(
+      driverId: driverId,
+      coordinate: coordinate,
+      headingDegrees: headingDegrees,
+      status: status,
+    );
+  }
+
+  Future<void> startNearbyDriverSimulation() => _driverSimulationEngine.start();
+
+  void stopNearbyDriverSimulation() => _driverSimulationEngine.stop();
+
+  @override
+  void dispose() {
+    _driverSimulationEngine.dispose();
+    super.dispose();
+  }
 
   /// Resolves the current location for map controls.
   ///
@@ -178,7 +224,7 @@ class AppState extends ChangeNotifier {
         _currentLocation = CurrentLocationState(
           coordinate: result.coordinate,
           accuracy: result.accuracy,
-          lastUpdated: DateTime.now(),
+          lastUpdated: result.timestamp ?? DateTime.now(),
         );
       } else {
         _currentLocation = CurrentLocationState(
@@ -487,6 +533,35 @@ class AppState extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Swaps confirmed pickup and destination locations.
+  void swapLocations() {
+    if (_pickupLocation == null && _destinationLocation == null) return;
+    final oldPickup = _pickupLocation;
+    final oldPickupStatus = _pickupConfirmation;
+    _pickupLocation = _destinationLocation;
+    _pickupConfirmation = _destinationConfirmation;
+    _destinationLocation = oldPickup;
+    _destinationConfirmation = oldPickupStatus;
+    _invalidateDerivedFare();
+    notifyListeners();
+  }
+
+  void clearPickupLocation() {
+    if (_pickupLocation == null) return;
+    _pickupLocation = null;
+    _pickupConfirmation = LocationConfirmationStatus.unconfirmed;
+    _invalidateDerivedFare();
+    notifyListeners();
+  }
+
+  void clearDestinationLocation() {
+    if (_destinationLocation == null) return;
+    _destinationLocation = null;
+    _destinationConfirmation = LocationConfirmationStatus.unconfirmed;
+    _invalidateDerivedFare();
+    notifyListeners();
+  }
+
   VehicleOption? _optionForType(VehicleType type) {
     for (final option in _availableVehicles) {
       if (option.type == type) return option;
@@ -753,9 +828,24 @@ class AppState extends ChangeNotifier {
         return;
       }
 
-      final driver = vehicle.type == VehicleType.bike
-          ? await _driverRepo.getAssignedDriver()
-          : await _driverRepo.getAssignedTotoDriver();
+      MockDriver driver;
+      if (_useNearbyDriverAssignment) {
+        await _driverSimulationEngine.start();
+        final nearby = _driverSimulationEngine.nearestDriver(
+          vehicle.type,
+          _pickupLocation?.coordinate,
+        );
+        if (nearby == null) {
+          handleSearchFailure();
+          return;
+        }
+        _assignedNearbyDriverId = nearby.id;
+        driver = nearby.driverProfile;
+      } else {
+        driver = vehicle.type == VehicleType.bike
+            ? await _driverRepo.getAssignedDriver()
+            : await _driverRepo.getAssignedTotoDriver();
+      }
       if (generation != _searchGeneration ||
           _bookingStatus != BookingStatus.searchingDriver) {
         return;
@@ -821,11 +911,16 @@ class AppState extends ChangeNotifier {
     _transition(BookingStatus.awaitingRating);
   }
 
-  Future<void> submitRating({required int rating, String? comment}) async {
+  Future<void> submitRating({
+    required int rating,
+    String? comment,
+    List<String> tags = const [],
+  }) async {
     if (_currentRide != null) {
       final rated = _currentRide!.copyWith(
         rating: rating,
         ratingComment: comment,
+        ratingTags: tags,
       );
       _bookingRepo.updateRide(rated);
       _currentRide = rated;
@@ -833,7 +928,21 @@ class AppState extends ChangeNotifier {
     _transition(BookingStatus.rated);
   }
 
-  void skipRating() => _transition(BookingStatus.idle);
+  void completeTripAndReturnHome() {
+    _searchGeneration++;
+    _activeSearch = null;
+    _resetBooking();
+    _bookingStatus = BookingStatus.idle;
+    _bookingStage = BookingStage.home;
+    notifyListeners();
+  }
+
+  void skipRating() {
+    if (_bookingStatus == BookingStatus.awaitingRating ||
+        _bookingStatus == BookingStatus.tripCompleted) {
+      _transition(BookingStatus.idle);
+    }
+  }
 
   Future<void> cancelRide({String? reason}) async {
     const cancellable = {
@@ -898,6 +1007,8 @@ class AppState extends ChangeNotifier {
     _preferredVehicleType = null;
     _availableVehicles = [];
     _assignedDriver = null;
+    _assignedNearbyDriverId = null;
+    _driverSimulationEngine.releaseAllDrivers();
     _currentRide = null;
     _bookingStage = BookingStage.home;
     _fareState = FareCalculationState.idle;

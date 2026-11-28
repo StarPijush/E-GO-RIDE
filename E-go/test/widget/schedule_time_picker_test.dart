@@ -1,12 +1,17 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:e_go/app/app_state.dart';
 import 'package:e_go/features/location/presentation/location_selection_screen.dart';
 import 'package:e_go/features/location/presentation/widgets/schedule_time_picker_dialog.dart';
 
 void main() {
+  setUp(() {
+    SharedPreferences.setMockInitialValues({});
+  });
+
   group('ScheduleTimePickerDialog Tests', () {
     Widget buildTestPicker({
       TimeOfDay initialTime = const TimeOfDay(hour: 6, minute: 58),

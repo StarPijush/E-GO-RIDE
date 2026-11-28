@@ -6,6 +6,7 @@ import 'package:e_go/app/router.dart';
 import 'package:e_go/app/theme/index.dart';
 import 'package:e_go/core/booking_state.dart';
 import 'package:e_go/core/mock_pricing.dart';
+import 'package:e_go/features/booking/presentation/widgets/vehicle_icon_widgets.dart';
 import 'package:e_go/shared/widgets/buttons.dart';
 
 /// E-GO driver search screen.
@@ -127,12 +128,8 @@ class _SearchingDriverScreenState extends State<SearchingDriverScreen>
                       ),
                       child: Center(
                         child: vehicle?.type == VehicleType.toto
-                            ? const EgoLogo.icon(height: 52)
-                            : Icon(
-                                vehicle?.iconData ?? Icons.two_wheeler,
-                                size: 52,
-                                color: EGoColors.brandBlack,
-                              ),
+                            ? const TotoIconWidget(size: 56)
+                            : const BikeIconWidget(size: 56),
                       ),
                     ),
                   ),

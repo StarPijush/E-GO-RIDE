@@ -1,0 +1,4343 @@
+diff --git a/E-go/.metadata b/E-go/.metadata
+index 9114285..a2a7742 100644
+--- a/E-go/.metadata
++++ b/E-go/.metadata
+@@ -15,6 +15,9 @@ migration:
+     - platform: root
+       create_revision: db50e20168db8fee486b9abf32fc912de3bc5b6a
+       base_revision: db50e20168db8fee486b9abf32fc912de3bc5b6a
++    - platform: android
++      create_revision: db50e20168db8fee486b9abf32fc912de3bc5b6a
++      base_revision: db50e20168db8fee486b9abf32fc912de3bc5b6a
+     - platform: web
+       create_revision: db50e20168db8fee486b9abf32fc912de3bc5b6a
+       base_revision: db50e20168db8fee486b9abf32fc912de3bc5b6a
+diff --git a/E-go/lib/app/app_state.dart b/E-go/lib/app/app_state.dart
+index ae0b030..6748802 100644
+--- a/E-go/lib/app/app_state.dart
++++ b/E-go/lib/app/app_state.dart
+@@ -43,7 +43,7 @@ class AppState extends ChangeNotifier {
+        _driverRepo = driverRepository ?? MockDriverRepository(),
+        _bookingRepo = bookingRepository ?? MockBookingRepository(),
+        _currentLocationService =
+-           currentLocationService ?? const UnavailableCurrentLocationService(),
++            currentLocationService ?? const GeolocatorCurrentLocationService(),
+        _recentDestinationsStore =
+            recentDestinationsStore ?? RecentDestinationsStore(),
+        _routeService = routeService ?? CompositeRouteService() {
+@@ -178,7 +178,7 @@ class AppState extends ChangeNotifier {
+         _currentLocation = CurrentLocationState(
+           coordinate: result.coordinate,
+           accuracy: result.accuracy,
+-          lastUpdated: DateTime.now(),
++          lastUpdated: result.timestamp ?? DateTime.now(),
+         );
+       } else {
+         _currentLocation = CurrentLocationState(
+@@ -821,11 +821,16 @@ class AppState extends ChangeNotifier {
+     _transition(BookingStatus.awaitingRating);
+   }
+ 
+-  Future<void> submitRating({required int rating, String? comment}) async {
++  Future<void> submitRating({
++    required int rating,
++    String? comment,
++    List<String> tags = const [],
++  }) async {
+     if (_currentRide != null) {
+       final rated = _currentRide!.copyWith(
+         rating: rating,
+         ratingComment: comment,
++        ratingTags: tags,
+       );
+       _bookingRepo.updateRide(rated);
+       _currentRide = rated;
+@@ -833,7 +838,21 @@ class AppState extends ChangeNotifier {
+     _transition(BookingStatus.rated);
+   }
+ 
+-  void skipRating() => _transition(BookingStatus.idle);
++  void completeTripAndReturnHome() {
++    _searchGeneration++;
++    _activeSearch = null;
++    _resetBooking();
++    _bookingStatus = BookingStatus.idle;
++    _bookingStage = BookingStage.home;
++    notifyListeners();
++  }
++
++  void skipRating() {
++    if (_bookingStatus == BookingStatus.awaitingRating ||
++        _bookingStatus == BookingStatus.tripCompleted) {
++      _transition(BookingStatus.idle);
++    }
++  }
+ 
+   Future<void> cancelRide({String? reason}) async {
+     const cancellable = {
+diff --git a/E-go/lib/features/auth/presentation/screens/create_account_screen.dart b/E-go/lib/features/auth/presentation/screens/create_account_screen.dart
+index d834508..b624c90 100644
+--- a/E-go/lib/features/auth/presentation/screens/create_account_screen.dart
++++ b/E-go/lib/features/auth/presentation/screens/create_account_screen.dart
+@@ -534,8 +534,7 @@ class _CreateAccountScreenState extends State<CreateAccountScreen> {
+         crossAxisAlignment: CrossAxisAlignment.start,
+         children: [
+           // Custom Checkbox
+-          AnimatedContainer(
+-            duration: const Duration(milliseconds: 150),
++          Container(
+             width: 20.0,
+             height: 20.0,
+             margin: const EdgeInsets.only(top: 1.0),
+@@ -550,13 +549,6 @@ class _CreateAccountScreenState extends State<CreateAccountScreen> {
+                     : EGoColors.outlineVariant,
+                 width: 1.5,
+               ),
+-              boxShadow: const [
+-                BoxShadow(
+-                  color: EGoColors.shadow,
+-                  blurRadius: 2,
+-                  offset: Offset(0, 1),
+-                ),
+-              ],
+             ),
+             child: _termsAccepted
+                 ? const Icon(
+diff --git a/E-go/lib/features/auth/presentation/screens/phone_login_screen.dart b/E-go/lib/features/auth/presentation/screens/phone_login_screen.dart
+index d784bd2..2ba03d9 100644
+--- a/E-go/lib/features/auth/presentation/screens/phone_login_screen.dart
++++ b/E-go/lib/features/auth/presentation/screens/phone_login_screen.dart
+@@ -47,7 +47,6 @@ abstract class PhoneLoginConstants {
+   static const Color inputBackground = EGoColors.surface;
+   static const Color buttonDisabled = EGoColors.disabledBackground;
+   static const Color buttonDisabledText = EGoColors.disabledForeground;
+-  static const Color focusHalo = EGoColors.brandPrimaryHalo;
+ }
+ 
+ /// E-GO Phone Number Login Screen with Password Authentication.
+@@ -460,7 +459,6 @@ class _PhoneLoginScreenState extends State<PhoneLoginScreen> {
+     Color containerBg = PhoneLoginConstants.inputBackground;
+     Color borderColor = PhoneLoginConstants.border;
+     double borderWidth = 1.5;
+-    List<BoxShadow> shadows = [];
+ 
+     if (hasError) {
+       containerBg = PhoneLoginConstants.errorSurface;
+@@ -469,13 +467,6 @@ class _PhoneLoginScreenState extends State<PhoneLoginScreen> {
+     } else if (_isPhoneFocused) {
+       borderColor = PhoneLoginConstants.primaryBlack;
+       borderWidth = 2.0;
+-      shadows = const [
+-        BoxShadow(
+-          color: PhoneLoginConstants.focusHalo,
+-          blurRadius: 0,
+-          spreadRadius: 3,
+-        ),
+-      ];
+     }
+ 
+     return Column(
+@@ -504,7 +495,6 @@ class _PhoneLoginScreenState extends State<PhoneLoginScreen> {
+               PhoneLoginConstants.inputRadius,
+             ),
+             border: Border.all(color: borderColor, width: borderWidth),
+-            boxShadow: shadows,
+           ),
+           padding: const EdgeInsets.symmetric(horizontal: 16.0),
+           child: Row(
+diff --git a/E-go/lib/features/auth/presentation/widgets/auth_password_field.dart b/E-go/lib/features/auth/presentation/widgets/auth_password_field.dart
+index 6f8c468..61c45ed 100644
+--- a/E-go/lib/features/auth/presentation/widgets/auth_password_field.dart
++++ b/E-go/lib/features/auth/presentation/widgets/auth_password_field.dart
+@@ -7,7 +7,7 @@ import 'package:e_go/app/theme/index.dart';
+ /// - Hidden (obscured) password by default
+ /// - Accessible visibility toggle (eye icon) with tactile feedback
+ /// - Fixed 56px height and 16px border radius
+-/// - Focus halo and error highlight states
++/// - Restrained focus border and error highlight states
+ /// - Secure: Never prints or leaks password text into logs
+ class AuthPasswordField extends StatefulWidget {
+   const AuthPasswordField({
+@@ -82,7 +82,6 @@ class _AuthPasswordFieldState extends State<AuthPasswordField> {
+     Color containerBg = EGoColors.surface;
+     Color borderColor = EGoColors.outlineVariant;
+     double borderWidth = 1.5;
+-    List<BoxShadow> shadows = [];
+ 
+     if (hasError) {
+       containerBg = EGoColors.errorLight;
+@@ -91,13 +90,6 @@ class _AuthPasswordFieldState extends State<AuthPasswordField> {
+     } else if (_isFocused) {
+       borderColor = EGoColors.brandNavy;
+       borderWidth = 2.0;
+-      shadows = const [
+-        BoxShadow(
+-          color: EGoColors.brandPrimaryHalo,
+-          blurRadius: 0,
+-          spreadRadius: 3,
+-        ),
+-      ];
+     }
+ 
+     return Column(
+@@ -125,7 +117,6 @@ class _AuthPasswordFieldState extends State<AuthPasswordField> {
+             color: containerBg,
+             borderRadius: BorderRadius.circular(16.0),
+             border: Border.all(color: borderColor, width: borderWidth),
+-            boxShadow: shadows,
+           ),
+           padding: const EdgeInsets.symmetric(horizontal: 16.0),
+           child: Row(
+diff --git a/E-go/lib/features/auth/presentation/widgets/auth_phone_field.dart b/E-go/lib/features/auth/presentation/widgets/auth_phone_field.dart
+index f00f176..40cd63e 100644
+--- a/E-go/lib/features/auth/presentation/widgets/auth_phone_field.dart
++++ b/E-go/lib/features/auth/presentation/widgets/auth_phone_field.dart
+@@ -74,7 +74,6 @@ class _AuthPhoneFieldState extends State<AuthPhoneField> {
+     Color containerBg = EGoColors.surface;
+     Color borderColor = EGoColors.outlineVariant;
+     double borderWidth = 1.5;
+-    List<BoxShadow> shadows = [];
+ 
+     if (hasError) {
+       containerBg = EGoColors.errorLight;
+@@ -83,13 +82,6 @@ class _AuthPhoneFieldState extends State<AuthPhoneField> {
+     } else if (_isFocused) {
+       borderColor = EGoColors.brandNavy;
+       borderWidth = 2.0;
+-      shadows = const [
+-        BoxShadow(
+-          color: EGoColors.brandPrimaryHalo,
+-          blurRadius: 0,
+-          spreadRadius: 3,
+-        ),
+-      ];
+     }
+ 
+     return Column(
+@@ -117,7 +109,6 @@ class _AuthPhoneFieldState extends State<AuthPhoneField> {
+             color: containerBg,
+             borderRadius: BorderRadius.circular(16.0),
+             border: Border.all(color: borderColor, width: borderWidth),
+-            boxShadow: shadows,
+           ),
+           padding: const EdgeInsets.symmetric(horizontal: 16.0),
+           child: Row(
+diff --git a/E-go/lib/features/auth/presentation/widgets/auth_text_field.dart b/E-go/lib/features/auth/presentation/widgets/auth_text_field.dart
+index a915a41..ebc9bc1 100644
+--- a/E-go/lib/features/auth/presentation/widgets/auth_text_field.dart
++++ b/E-go/lib/features/auth/presentation/widgets/auth_text_field.dart
+@@ -74,7 +74,6 @@ class _AuthTextFieldState extends State<AuthTextField> {
+     Color containerBg = EGoColors.surface;
+     Color borderColor = EGoColors.outlineVariant;
+     double borderWidth = 1.5;
+-    List<BoxShadow> shadows = [];
+ 
+     if (hasError) {
+       containerBg = EGoColors.errorLight;
+@@ -83,13 +82,6 @@ class _AuthTextFieldState extends State<AuthTextField> {
+     } else if (_isFocused) {
+       borderColor = EGoColors.brandNavy;
+       borderWidth = 2.0;
+-      shadows = const [
+-        BoxShadow(
+-          color: EGoColors.brandPrimaryHalo,
+-          blurRadius: 0,
+-          spreadRadius: 3,
+-        ),
+-      ];
+     }
+ 
+     return Column(
+@@ -147,7 +139,6 @@ class _AuthTextFieldState extends State<AuthTextField> {
+             color: containerBg,
+             borderRadius: BorderRadius.circular(16.0),
+             border: Border.all(color: borderColor, width: borderWidth),
+-            boxShadow: shadows,
+           ),
+           padding: const EdgeInsets.symmetric(horizontal: 16.0),
+           child: Row(
+diff --git a/E-go/lib/features/booking/data/booking_repository.dart b/E-go/lib/features/booking/data/booking_repository.dart
+index 2a5f918..3cbd3b6 100644
+--- a/E-go/lib/features/booking/data/booking_repository.dart
++++ b/E-go/lib/features/booking/data/booking_repository.dart
+@@ -23,6 +23,7 @@ class RideRecord {
+     this.completedAt,
+     this.rating,
+     this.ratingComment,
++    this.ratingTags = const [],
+     this.paymentMethod = PaymentMethod.cash,
+     this.tripId,
+   });
+@@ -38,6 +39,7 @@ class RideRecord {
+   final DateTime? completedAt;
+   final int? rating; // 1-5
+   final String? ratingComment;
++  final List<String> ratingTags;
+   final PaymentMethod paymentMethod;
+   final String? tripId;
+ 
+@@ -62,6 +64,7 @@ class RideRecord {
+     DateTime? completedAt,
+     int? rating,
+     String? ratingComment,
++    List<String>? ratingTags,
+     PaymentMethod? paymentMethod,
+     String? tripId,
+   }) {
+@@ -77,6 +80,7 @@ class RideRecord {
+       completedAt: completedAt ?? this.completedAt,
+       rating: rating ?? this.rating,
+       ratingComment: ratingComment ?? this.ratingComment,
++      ratingTags: ratingTags ?? this.ratingTags,
+       paymentMethod: paymentMethod ?? this.paymentMethod,
+       tripId: tripId ?? this.tripId,
+     );
+diff --git a/E-go/lib/features/booking/presentation/place_order_screen.dart b/E-go/lib/features/booking/presentation/place_order_screen.dart
+index bd185a7..38a1918 100644
+--- a/E-go/lib/features/booking/presentation/place_order_screen.dart
++++ b/E-go/lib/features/booking/presentation/place_order_screen.dart
+@@ -577,12 +577,8 @@ class _PlaceOrderScreenState extends State<PlaceOrderScreen> {
+                                   ),
+                                 ],
+ 
+-                                // Demo notice banner
+-                                const SizedBox(height: 6),
+-                                const _DemoNotice(),
+-
+-                                // Generous breathing room
+-                                const SizedBox(height: 28),
++                                // Breathing room before the booking footer
++                                const SizedBox(height: 12),
+                               ],
+                             ),
+                           ),
+@@ -797,40 +793,3 @@ class _LoadingVehicles extends StatelessWidget {
+     );
+   }
+ }
+-
+-class _DemoNotice extends StatelessWidget {
+-  const _DemoNotice();
+-
+-  @override
+-  Widget build(BuildContext context) {
+-    return Container(
+-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+-      decoration: BoxDecoration(
+-        color: const Color(0xFFFEF3C7).withValues(alpha: 0.6),
+-        borderRadius: BorderRadius.circular(10),
+-        border: Border.all(color: const Color(0xFFFDE68A)),
+-      ),
+-      child: const Row(
+-        children: [
+-          Icon(
+-            Icons.info_outline,
+-            color: Color(0xFF92400E),
+-            size: 16,
+-          ),
+-          SizedBox(width: 8),
+-          Expanded(
+-            child: Text(
+-              'Demo mode: Deterministic road routing and preview fares.',
+-              style: TextStyle(
+-                fontFamily: 'Inter',
+-                fontSize: 11,
+-                fontWeight: FontWeight.w500,
+-                color: Color(0xFF92400E),
+-              ),
+-            ),
+-          ),
+-        ],
+-      ),
+-    );
+-  }
+-}
+diff --git a/E-go/lib/features/booking/presentation/trip_completed_screen.dart b/E-go/lib/features/booking/presentation/trip_completed_screen.dart
+index a664a06..5da3d54 100644
+--- a/E-go/lib/features/booking/presentation/trip_completed_screen.dart
++++ b/E-go/lib/features/booking/presentation/trip_completed_screen.dart
+@@ -1,218 +1,1059 @@
+ import 'package:flutter/material.dart';
++import 'package:flutter/services.dart';
+ import 'package:provider/provider.dart';
+ import 'package:e_go/app/app_state.dart';
+ import 'package:e_go/app/router.dart';
+-import 'package:e_go/app/theme/index.dart';
+-import 'package:e_go/shared/widgets/buttons.dart';
++import 'package:e_go/core/mock_pricing.dart';
++import 'package:e_go/features/booking/data/booking_repository.dart';
+ 
+-/// E-GO trip completed screen.
+-/// Shows ride summary and leads to rating.
+-class TripCompletedScreen extends StatelessWidget {
+-  const TripCompletedScreen({super.key});
++/// E-GO Trip Completed Screen.
++///
++/// Designed strictly to match the E-GO mobile design system and reference specs.
++/// Reconciles all ride data from authoritative [RideRecord], [VehicleOption],
++/// and [MockDriver] models.
++class TripCompletedScreen extends StatefulWidget {
++  const TripCompletedScreen({
++    super.key,
++    this.initialShowRatingSheet = false,
++  });
++
++  /// Optional flag to automatically open the rating bottom sheet on load.
++  final bool initialShowRatingSheet;
++
++  @override
++  State<TripCompletedScreen> createState() => _TripCompletedScreenState();
++}
++
++class _TripCompletedScreenState extends State<TripCompletedScreen> {
++  bool _copied = false;
++  bool _fareBreakdownExpanded = false;
++
++  @override
++  void initState() {
++    super.initState();
++    if (widget.initialShowRatingSheet) {
++      WidgetsBinding.instance.addPostFrameCallback((_) {
++        if (mounted) {
++          _openRatingModal(context);
++        }
++      });
++    }
++  }
++
++  void _copyTripId(String tripId) {
++    if (tripId.isEmpty || tripId == '—') return;
++    Clipboard.setData(ClipboardData(text: tripId));
++    setState(() {
++      _copied = true;
++    });
++
++    Future.delayed(const Duration(milliseconds: 1800), () {
++      if (mounted) {
++        setState(() {
++          _copied = false;
++        });
++      }
++    });
++  }
++
++  void _openRatingModal(BuildContext context) {
++    showModalBottomSheet<void>(
++      context: context,
++      isScrollControlled: true,
++      backgroundColor: Colors.transparent,
++      builder: (modalContext) {
++        return _TripRatingBottomSheet(
++          driverName: context.read<AppState>().assignedDriver?.name ??
++              context.read<AppState>().currentRide?.driver?.name,
++        );
++      },
++    );
++  }
++
++  void _handleBackToHome(BuildContext context) {
++    final appState = context.read<AppState>();
++    appState.completeTripAndReturnHome();
++    Navigator.pushNamedAndRemoveUntil(
++      context,
++      EGoRouter.home,
++      (route) => false,
++    );
++  }
+ 
+   @override
+   Widget build(BuildContext context) {
+     final appState = context.watch<AppState>();
+     final ride = appState.currentRide;
+     final vehicle = appState.selectedVehicle;
+-    final driver = appState.assignedDriver;
++    final driver = appState.assignedDriver ?? ride?.driver;
++
++    // Authoritative Fare
++    final fareBreakdown = ride?.fareBreakdown ?? vehicle?.fareBreakdown;
++    final double? totalFare = fareBreakdown?.totalFare;
++    final String formattedFare = totalFare != null
++        ? totalFare.toStringAsFixed(totalFare.truncateToDouble() == totalFare ? 0 : 2)
++        : '—';
++
++    // Authoritative Trip Details
++    final vehicleName = vehicle?.name ??
++        (ride?.vehicleType == VehicleType.toto
++            ? 'E-Rickshaw'
++            : ride?.vehicleName ?? 'E-Rickshaw');
++    final vehicleNumber = driver?.vehicleNumber;
++
++    final fromLocation = ride?.pickupLocation.label ??
++        appState.pickupLocation?.label ??
++        'Pickup location';
++
++    final toLocation = ride?.destinationLocation.label ??
++        appState.destinationLocation?.label ??
++        'Destination';
++
++    final driverName = driver?.name ?? 'Driver details unavailable';
++
++    final paymentMethodLabel = (ride?.paymentMethod == PaymentMethod.upi ||
++            appState.paymentMethod == PaymentMethod.upi)
++        ? 'UPI'
++        : 'Cash';
++
++    final tripId = ride?.tripId ??
++        ride?.id ??
++        appState.createdOrderId ??
++        '—';
++
++    final isRated = ride?.rating != null && ride!.rating! > 0;
+ 
+     return Scaffold(
+-      backgroundColor: EGoColors.brandBackground,
++      backgroundColor: const Color(0xFFF5F7FA), // Cloud White
+       body: SafeArea(
+-        child: SingleChildScrollView(
+-          padding: const EdgeInsets.all(EGoSpacing.xxl),
+-          child: Column(
+-            children: [
+-              const SizedBox(height: EGoSpacing.xxxl),
+-              // Success icon
+-              Container(
+-                width: 100,
+-                height: 100,
+-                decoration: const BoxDecoration(
+-                  color: EGoColors.successLight,
+-                  shape: BoxShape.circle,
+-                ),
+-                child: const Icon(
+-                  Icons.check_circle_outline,
+-                  size: 56,
+-                  color: EGoColors.success,
++        child: LayoutBuilder(
++          builder: (context, constraints) {
++            return Center(
++              child: ConstrainedBox(
++                constraints: const BoxConstraints(maxWidth: 480),
++                child: Column(
++                  children: [
++                    Expanded(
++                      child: SingleChildScrollView(
++                        padding: const EdgeInsets.symmetric(
++                          horizontal: 24.0,
++                          vertical: 16.0,
++                        ),
++                        child: Column(
++                          crossAxisAlignment: CrossAxisAlignment.center,
++                          children: [
++                            const SizedBox(height: 8),
++
++                            // 2.1 Success Indicator
++                            _buildSuccessIndicator(),
++
++                            const SizedBox(height: 20),
++
++                            // 2.2 Completion Heading
++                            _buildHeadingSection(),
++
++                            const SizedBox(height: 24),
++
++                            // 2.3 Total Fare Card (with expandable breakdown)
++                            _buildFareCard(
++                              formattedFare: formattedFare,
++                              breakdown: fareBreakdown,
++                              paymentMethodLabel: paymentMethodLabel,
++                            ),
++
++                            const SizedBox(height: 16),
++
++                            // PHASE 3 — Trip Details Card
++                            _buildTripDetailsCard(
++                              vehicleName: vehicleName,
++                              vehicleNumber: vehicleNumber,
++                              fromLocation: fromLocation,
++                              toLocation: toLocation,
++                              driverName: driverName,
++                              paymentMethod: paymentMethodLabel,
++                              tripId: tripId,
++                            ),
++
++                            const SizedBox(height: 24),
++                          ],
++                        ),
++                      ),
++                    ),
++
++                    // PHASE 4 & 5 — Bottom CTAs
++                    _buildBottomActionSection(
++                      context: context,
++                      isRated: isRated,
++                    ),
++                  ],
+                 ),
+               ),
+-              const SizedBox(height: EGoSpacing.xl),
+-              Text(
+-                'You\'ve arrived!',
+-                style: EGoTypography.headlineMedium.copyWith(
+-                  fontWeight: FontWeight.w700,
+-                ),
++            );
++          },
++        ),
++      ),
++    );
++  }
++
++  Widget _buildSuccessIndicator() {
++    return Container(
++      width: 84,
++      height: 84,
++      decoration: BoxDecoration(
++        color: const Color(0xFF16A34A), // Success green
++        shape: BoxShape.circle,
++        border: Border.all(
++          color: const Color(0xFF15803D), // Deep green border
++          width: 2.5,
++        ),
++        boxShadow: const [
++          BoxShadow(
++            color: Color(0x1A15803D),
++            blurRadius: 10,
++            offset: Offset(0, 4),
++          ),
++        ],
++      ),
++      child: const Center(
++        child: Icon(
++          Icons.check_rounded,
++          color: Colors.white,
++          size: 44,
++        ),
++      ),
++    );
++  }
++
++  Widget _buildHeadingSection() {
++    return Column(
++      children: [
++        const Text(
++          "You've arrived!",
++          textAlign: TextAlign.center,
++          style: TextStyle(
++            fontFamily: 'Manrope',
++            fontSize: 28,
++            fontWeight: FontWeight.w800,
++            color: Color(0xFF142B45), // Deep Navy
++            letterSpacing: -0.5,
++            height: 1.2,
++          ),
++        ),
++        const SizedBox(height: 6),
++        const Text(
++          'Your trip is complete.',
++          textAlign: TextAlign.center,
++          style: TextStyle(
++            fontFamily: 'Inter',
++            fontSize: 15,
++            fontWeight: FontWeight.w500,
++            color: Color(0xFF8490A0), // Muted grey
++          ),
++        ),
++      ],
++    );
++  }
++
++  Widget _buildFareCard({
++    required String formattedFare,
++    required FareBreakdown? breakdown,
++    required String paymentMethodLabel,
++  }) {
++    return InkWell(
++      onTap: () {
++        if (breakdown != null) {
++          setState(() {
++            _fareBreakdownExpanded = !_fareBreakdownExpanded;
++          });
++        }
++      },
++      borderRadius: BorderRadius.circular(22),
++      child: AnimatedContainer(
++        duration: const Duration(milliseconds: 200),
++        width: double.infinity,
++        padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
++        decoration: BoxDecoration(
++          color: const Color(0xFF16A34A), // Success green matching reference
++          borderRadius: BorderRadius.circular(22),
++          border: Border.all(
++            color: const Color(0xFF15803D),
++            width: 1,
++          ),
++          boxShadow: const [
++            BoxShadow(
++              color: Color(0x14000000),
++              blurRadius: 10,
++              offset: Offset(0, 3),
++            ),
++          ],
++        ),
++        child: Column(
++          children: [
++            const Text(
++              'TOTAL FARE',
++              style: TextStyle(
++                fontFamily: 'Manrope',
++                fontSize: 11,
++                fontWeight: FontWeight.w700,
++                letterSpacing: 1.2,
++                color: Colors.white,
+               ),
+-              const SizedBox(height: EGoSpacing.sm),
+-              Text(
+-                'Your trip is complete.',
+-                style: EGoTypography.bodyMedium.copyWith(
+-                  color: EGoColors.grey500,
+-                ),
++            ),
++            const SizedBox(height: 4),
++            Text(
++              '₹$formattedFare',
++              style: const TextStyle(
++                fontFamily: 'Manrope',
++                fontSize: 40,
++                fontWeight: FontWeight.w800,
++                color: Colors.white,
++                letterSpacing: -0.5,
++                height: 1.1,
+               ),
+-              const SizedBox(height: EGoSpacing.xxxl),
+-              // Fare box
++            ),
++            if (breakdown != null && _fareBreakdownExpanded) ...[
++              const SizedBox(height: 12),
+               Container(
+-                width: double.infinity,
+-                padding: const EdgeInsets.all(EGoSpacing.xl),
+-                decoration: BoxDecoration(
+-                  color: EGoColors.brandPrimaryLight,
+-                  borderRadius: BorderRadius.circular(EGoSpacing.radiusXLarge),
++                padding: const EdgeInsets.only(top: 12),
++                decoration: const BoxDecoration(
++                  border: Border(
++                    top: BorderSide(
++                      color: Color(0xFF166534),
++                      width: 1,
++                    ),
++                  ),
+                 ),
+                 child: Column(
+                   children: [
+-                    Text(
+-                      'Total fare',
+-                      style: EGoTypography.bodyMedium.copyWith(
+-                        color: EGoColors.brandNavy,
+-                      ),
++                    _buildBreakdownRow(
++                      'Base fare',
++                      '₹${breakdown.baseFare.toStringAsFixed(0)}',
+                     ),
+-                    const SizedBox(height: EGoSpacing.sm),
+-                    Text(
+-                      '₹${ride?.fareBreakdown.totalFare.toStringAsFixed(0) ?? vehicle?.fareBreakdown.totalFare.toStringAsFixed(0) ?? '—'}',
+-                      style: EGoTypography.headlineLarge.copyWith(
+-                        color: EGoColors.brandNavy,
+-                        fontWeight: FontWeight.w700,
+-                      ),
++                    const SizedBox(height: 6),
++                    _buildBreakdownRow(
++                      'Distance (${breakdown.distanceKm.toStringAsFixed(1)} km)',
++                      '₹${breakdown.distanceFare.toStringAsFixed(0)}',
++                    ),
++                    const SizedBox(height: 6),
++                    _buildBreakdownRow(
++                      'Platform fee',
++                      '₹${breakdown.platformFee.toStringAsFixed(0)}',
+                     ),
+-                    const SizedBox(height: EGoSpacing.sm),
+-                    Text(
+-                      'Cash payment',
+-                      style: EGoTypography.bodySmall.copyWith(
+-                        color: EGoColors.onSurfaceVariant,
++                    const SizedBox(height: 8),
++                    Container(
++                      padding: const EdgeInsets.only(top: 6),
++                      decoration: const BoxDecoration(
++                        border: Border(
++                          top: BorderSide(
++                            color: Color(0xFF166534),
++                            width: 1,
++                          ),
++                        ),
++                      ),
++                      child: Row(
++                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
++                        children: [
++                          Text(
++                            'Total ($paymentMethodLabel)',
++                            style: const TextStyle(
++                              fontFamily: 'Inter',
++                              fontSize: 13,
++                              fontWeight: FontWeight.w700,
++                              color: Colors.white,
++                            ),
++                          ),
++                          Text(
++                            '₹${breakdown.totalFare.toStringAsFixed(0)}',
++                            style: const TextStyle(
++                              fontFamily: 'Inter',
++                              fontSize: 13,
++                              fontWeight: FontWeight.w700,
++                              color: Colors.white,
++                            ),
++                          ),
++                        ],
+                       ),
+                     ),
+                   ],
+                 ),
+               ),
+-              const SizedBox(height: EGoSpacing.xl),
+-              // Trip summary
+-              Container(
+-                width: double.infinity,
+-                padding: const EdgeInsets.all(EGoSpacing.lg),
+-                decoration: BoxDecoration(
+-                  color: EGoColors.surface,
+-                  borderRadius: BorderRadius.circular(EGoSpacing.radiusXLarge),
+-                  border: Border.all(color: EGoColors.outlineVariant),
++            ],
++          ],
++        ),
++      ),
++    );
++  }
++
++  Widget _buildBreakdownRow(String label, String value) {
++    return Row(
++      mainAxisAlignment: MainAxisAlignment.spaceBetween,
++      children: [
++        Text(
++          label,
++          style: const TextStyle(
++            fontFamily: 'Inter',
++            fontSize: 13,
++            color: Color(0xFFBBF7D0), // Soft light green
++          ),
++        ),
++        Text(
++          value,
++          style: const TextStyle(
++            fontFamily: 'Inter',
++            fontSize: 13,
++            fontWeight: FontWeight.w600,
++            color: Colors.white,
++          ),
++        ),
++      ],
++    );
++  }
++
++  Widget _buildTripDetailsCard({
++    required String vehicleName,
++    required String? vehicleNumber,
++    required String fromLocation,
++    required String toLocation,
++    required String driverName,
++    required String paymentMethod,
++    required String tripId,
++  }) {
++    return Container(
++      decoration: BoxDecoration(
++        color: Colors.white,
++        borderRadius: BorderRadius.circular(22),
++        border: Border.all(
++          color: const Color(0xFFE5E9EF),
++          width: 1,
++        ),
++        boxShadow: const [
++          BoxShadow(
++            color: Color(0x08142B45),
++            blurRadius: 16,
++            offset: Offset(0, 4),
++          ),
++        ],
++      ),
++      child: Column(
++        children: [
++          // Row 1 — Vehicle
++          _buildDetailRow(
++            icon: const Icon(
++              Icons.pedal_bike_rounded,
++              size: 19,
++              color: Color(0xFF142B45),
++            ),
++            label: 'Vehicle',
++            valueWidget: Column(
++              crossAxisAlignment: CrossAxisAlignment.end,
++              mainAxisSize: MainAxisSize.min,
++              children: [
++                Text(
++                  vehicleName,
++                  style: const TextStyle(
++                    fontFamily: 'Inter',
++                    fontSize: 14,
++                    fontWeight: FontWeight.w600,
++                    color: Color(0xFF142B45),
++                  ),
+                 ),
+-                child: Column(
+-                  children: [
+-                    _SummaryRow(
+-                      icon: Icons.two_wheeler,
+-                      label: 'Vehicle',
+-                      value: vehicle?.name ?? ride?.vehicleName ?? '—',
+-                    ),
+-                    const Divider(height: EGoSpacing.xl),
+-                    _SummaryRow(
+-                      icon: Icons.circle,
+-                      iconColor: EGoColors.brandYellow,
+-                      label: 'From',
+-                      value:
+-                          appState.pickupLocation?.label ??
+-                          ride?.pickupLocation.label ??
+-                          '—',
+-                    ),
+-                    const Divider(height: EGoSpacing.xl),
+-                    _SummaryRow(
+-                      icon: Icons.location_on,
+-                      iconColor: EGoColors.brandPrimary,
+-                      label: 'To',
+-                      value:
+-                          appState.destinationLocation?.label ??
+-                          ride?.destinationLocation.label ??
+-                          '—',
++                if (vehicleNumber != null && vehicleNumber.isNotEmpty)
++                  Text(
++                    vehicleNumber,
++                    style: const TextStyle(
++                      fontFamily: 'Inter',
++                      fontSize: 11,
++                      fontWeight: FontWeight.w500,
++                      color: Color(0xFF8490A0),
++                      letterSpacing: 0.2,
+                     ),
+-                    const Divider(height: EGoSpacing.xl),
+-                    _SummaryRow(
+-                      icon: Icons.person,
+-                      label: 'Driver',
+-                      value:
+-                          driver?.name ??
+-                          ride?.driver?.name ??
+-                          'Assignment pending',
++                  ),
++              ],
++            ),
++          ),
++          const Divider(height: 1, color: Color(0xFFE5E9EF)),
++
++          // Row 2 — From
++          _buildDetailRow(
++            icon: Container(
++              width: 10,
++              height: 10,
++              decoration: BoxDecoration(
++                color: const Color(0xFF142B45),
++                shape: BoxShape.circle,
++                border: Border.all(
++                  color: const Color(0x20142B45),
++                  width: 3,
++                ),
++              ),
++            ),
++            label: 'From',
++            value: fromLocation,
++          ),
++          const Divider(height: 1, color: Color(0xFFE5E9EF)),
++
++          // Row 3 — To
++          _buildDetailRow(
++            icon: const Icon(
++              Icons.location_on,
++              size: 20,
++              color: Color(0xFFFFC928), // Yellow destination marker
++            ),
++            label: 'To',
++            value: toLocation,
++          ),
++          const Divider(height: 1, color: Color(0xFFE5E9EF)),
++
++          // Row 4 — Driver
++          _buildDetailRow(
++            icon: const Icon(
++              Icons.person_outline_rounded,
++              size: 20,
++              color: Color(0xFF142B45),
++            ),
++            label: 'Driver',
++            value: driverName,
++          ),
++          const Divider(height: 1, color: Color(0xFFE5E9EF)),
++
++          // Row 5 — Payment
++          _buildDetailRow(
++            icon: const Icon(
++              Icons.payments_outlined,
++              size: 20,
++              color: Color(0xFF142B45),
++            ),
++            label: 'Payment',
++            value: paymentMethod,
++          ),
++          const Divider(height: 1, color: Color(0xFFE5E9EF)),
++
++          // Row 6 — Trip ID
++          _buildDetailRow(
++            icon: const Icon(
++              Icons.receipt_long_outlined,
++              size: 20,
++              color: Color(0xFF142B45),
++            ),
++            label: 'Trip ID',
++            valueWidget: Row(
++              mainAxisSize: MainAxisSize.min,
++              children: [
++                Flexible(
++                  child: Text(
++                    tripId,
++                    style: const TextStyle(
++                      fontFamily: 'Courier', // Monospace feel
++                      fontSize: 13,
++                      fontWeight: FontWeight.w600,
++                      color: Color(0xFF142B45),
+                     ),
+-                    const Divider(height: EGoSpacing.xl),
+-                    _SummaryRow(
+-                      icon: Icons.confirmation_number,
+-                      label: 'Trip ID',
+-                      value: ride?.tripId ?? '—',
++                    overflow: TextOverflow.ellipsis,
++                  ),
++                ),
++                const SizedBox(width: 4),
++                Stack(
++                  clipBehavior: Clip.none,
++                  children: [
++                    InkWell(
++                      key: const Key('copy_trip_id_button'),
++                      onTap: () => _copyTripId(tripId),
++                      borderRadius: BorderRadius.circular(4),
++                      child: Padding(
++                        padding: const EdgeInsets.all(4.0),
++                        child: Icon(
++                          _copied ? Icons.check : Icons.copy_rounded,
++                          size: 15,
++                          color: _copied
++                              ? const Color(0xFF16A34A)
++                              : const Color(0xFF8490A0),
++                        ),
++                      ),
+                     ),
++                    if (_copied)
++                      Positioned(
++                        top: -24,
++                        right: 0,
++                        child: Container(
++                          padding: const EdgeInsets.symmetric(
++                            horizontal: 6,
++                            vertical: 2,
++                          ),
++                          decoration: BoxDecoration(
++                            color: const Color(0xFF142B45),
++                            borderRadius: BorderRadius.circular(4),
++                          ),
++                          child: const Text(
++                            'Copied!',
++                            style: TextStyle(
++                              fontFamily: 'Inter',
++                              color: Colors.white,
++                              fontSize: 10,
++                              fontWeight: FontWeight.w600,
++                            ),
++                          ),
++                        ),
++                      ),
+                   ],
+                 ),
++              ],
++            ),
++          ),
++        ],
++      ),
++    );
++  }
++
++  Widget _buildDetailRow({
++    required Widget icon,
++    required String label,
++    String? value,
++    Widget? valueWidget,
++  }) {
++    return Padding(
++      padding: const EdgeInsets.symmetric(horizontal: 16.0, vertical: 13.5),
++      child: Row(
++        children: [
++          SizedBox(
++            width: 22,
++            child: Center(child: icon),
++          ),
++          const SizedBox(width: 12),
++          Text(
++            label,
++            style: const TextStyle(
++              fontFamily: 'Inter',
++              fontSize: 14,
++              fontWeight: FontWeight.w500,
++              color: Color(0xFF8490A0),
++            ),
++          ),
++          const SizedBox(width: 12),
++          Expanded(
++            child: Align(
++              alignment: Alignment.centerRight,
++              child: valueWidget ??
++                  Text(
++                    value ?? '—',
++                    textAlign: TextAlign.right,
++                    style: const TextStyle(
++                      fontFamily: 'Inter',
++                      fontSize: 14,
++                      fontWeight: FontWeight.w600,
++                      color: Color(0xFF142B45),
++                    ),
++                  ),
++            ),
++          ),
++        ],
++      ),
++    );
++  }
++
++  Widget _buildBottomActionSection({
++    required BuildContext context,
++    required bool isRated,
++  }) {
++    return Container(
++      padding: const EdgeInsets.fromLTRB(24, 8, 24, 16),
++      child: Column(
++        mainAxisSize: MainAxisSize.min,
++        children: [
++          // Primary Button: Rate your ride / Rated
++          SizedBox(
++            width: double.infinity,
++            height: 52,
++            child: ElevatedButton(
++              key: const Key('rate_ride_button'),
++              onPressed: isRated ? null : () => _openRatingModal(context),
++              style: ElevatedButton.styleFrom(
++                backgroundColor: const Color(0xFFFFC928), // Toto Gold
++                foregroundColor: const Color(0xFF142B45),
++                disabledBackgroundColor: const Color(0xFFFFF0B8),
++                disabledForegroundColor: const Color(0x88142B45),
++                elevation: 0,
++                shape: roundedRectangleRadius(9999),
++                shadowColor: const Color(0x73FFC928),
+               ),
+-              const SizedBox(height: EGoSpacing.xxxl),
+-              // Rate button
+-              EGoPrimaryButton(
+-                onPressed: () {
+-                  Navigator.pushReplacementNamed(context, EGoRouter.rideRating);
+-                },
+-                label: 'Rate your ride',
+-                icon: const Icon(
+-                  Icons.star_border,
+-                  color: EGoColors.brandBlack,
++              child: Text(
++                isRated ? 'Ride Rated ★' : 'Rate your ride',
++                style: const TextStyle(
++                  fontFamily: 'Manrope',
++                  fontSize: 16,
++                  fontWeight: FontWeight.w700,
+                 ),
+               ),
+-              const SizedBox(height: EGoSpacing.lg),
+-              EGoSecondaryButton(
+-                onPressed: () {
+-                  appState.skipRating();
+-                  Navigator.pushNamedAndRemoveUntil(
+-                    context,
+-                    EGoRouter.home,
+-                    (_) => false,
+-                  );
+-                },
+-                label: 'Done',
++            ),
++          ),
++
++          const SizedBox(height: 12),
++
++          // Secondary Action: Back to home
++          InkWell(
++            key: const Key('back_to_home_button'),
++            onTap: () => _handleBackToHome(context),
++            borderRadius: BorderRadius.circular(8),
++            child: const Padding(
++              padding: EdgeInsets.symmetric(vertical: 6.0, horizontal: 16.0),
++              child: Text(
++                'Back to home',
++                style: TextStyle(
++                  fontFamily: 'Inter',
++                  fontSize: 14,
++                  fontWeight: FontWeight.w600,
++                  color: Color(0xFF8490A0),
++                ),
+               ),
+-            ],
++            ),
+           ),
+-        ),
++          const SizedBox(height: 4),
++
++          // Home Indicator
++          Container(
++            width: 128,
++            height: 4,
++            decoration: BoxDecoration(
++              color: const Color(0x33142B45),
++              borderRadius: BorderRadius.circular(2),
++            ),
++          ),
++        ],
+       ),
+     );
+   }
+ }
+ 
+-class _SummaryRow extends StatelessWidget {
+-  const _SummaryRow({
+-    required this.icon,
+-    required this.label,
+-    required this.value,
+-    this.iconColor,
++RoundedRectangleBorder roundedRectangleRadius(double radius) {
++  return RoundedRectangleBorder(
++    borderRadius: BorderRadius.circular(radius),
++  );
++}
++
++/// Rating Modal Bottom Sheet matching the HTML reference:
++/// Title: "How was your ride?"
++/// Subtitle: "Your feedback helps keep rides with [Driver] safe and reliable."
++/// Star rating 1 to 5 with descriptions.
++/// Selectable feedback tags.
++/// Submit rating button.
++class _TripRatingBottomSheet extends StatefulWidget {
++  const _TripRatingBottomSheet({
++    this.driverName,
+   });
+ 
+-  final IconData icon;
+-  final String label;
+-  final String value;
+-  final Color? iconColor;
++  final String? driverName;
++
++  @override
++  State<_TripRatingBottomSheet> createState() => _TripRatingBottomSheetState();
++}
++
++class _TripRatingBottomSheetState extends State<_TripRatingBottomSheet> {
++  int _rating = 0;
++  final Set<String> _selectedTags = {};
++  bool _isSubmitting = false;
++
++  static const List<String> _availableTags = [
++    'Safe driving',
++    'Friendly driver',
++    'Smooth ride',
++    'On-time pickup',
++    'Clean vehicle',
++    'Affordable fare',
++  ];
++
++  String _getRatingDescription(int rating) {
++    switch (rating) {
++      case 1:
++        return 'Poor';
++      case 2:
++        return 'Fair';
++      case 3:
++        return 'Good';
++      case 4:
++        return 'Very good';
++      case 5:
++        return 'Excellent';
++      default:
++        return 'Select rating';
++    }
++  }
++
++  void _toggleTag(String tag) {
++    setState(() {
++      if (_selectedTags.contains(tag)) {
++        _selectedTags.remove(tag);
++      } else {
++        _selectedTags.add(tag);
++      }
++    });
++  }
++
++  Future<void> _submitRating() async {
++    if (_rating == 0 || _isSubmitting) return;
++
++    setState(() {
++      _isSubmitting = true;
++    });
++
++    final appState = context.read<AppState>();
++    final tagsList = _selectedTags.toList();
++    final comment = tagsList.isNotEmpty ? tagsList.join(', ') : null;
++
++    try {
++      await appState.submitRating(
++        rating: _rating,
++        comment: comment,
++        tags: tagsList,
++      );
++
++      if (mounted) {
++        Navigator.pop(context); // Close bottom sheet
++        ScaffoldMessenger.of(context).showSnackBar(
++          const SnackBar(
++            content: Text('Thank you! Rating submitted successfully.'),
++            backgroundColor: Color(0xFF142B45),
++            behavior: SnackBarBehavior.floating,
++          ),
++        );
++      }
++    } catch (e) {
++      if (mounted) {
++        setState(() {
++          _isSubmitting = false;
++        });
++        ScaffoldMessenger.of(context).showSnackBar(
++          const SnackBar(
++            content: Text('Could not submit rating. Please try again.'),
++            backgroundColor: Color(0xFFBA1A1A),
++            behavior: SnackBarBehavior.floating,
++          ),
++        );
++      }
++    }
++  }
+ 
+   @override
+   Widget build(BuildContext context) {
+-    return Row(
+-      children: [
+-        Icon(icon, size: 16, color: iconColor ?? EGoColors.grey500),
+-        const SizedBox(width: EGoSpacing.md),
+-        Expanded(
+-          child: Text(
+-            label,
+-            style: EGoTypography.bodySmall.copyWith(color: EGoColors.grey500),
++    final driverName = widget.driverName ?? 'your driver';
++
++    return Container(
++      decoration: const BoxDecoration(
++        color: Colors.white,
++        borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
++      ),
++      padding: EdgeInsets.fromLTRB(
++        24,
++        12,
++        24,
++        MediaQuery.of(context).viewInsets.bottom + 28,
++      ),
++      child: Column(
++        mainAxisSize: MainAxisSize.min,
++        crossAxisAlignment: CrossAxisAlignment.stretch,
++        children: [
++          // Drag handle
++          Center(
++            child: Container(
++              width: 48,
++              height: 4,
++              decoration: BoxDecoration(
++                color: const Color(0xFFE5E9EF),
++                borderRadius: BorderRadius.circular(2),
++              ),
++            ),
+           ),
+-        ),
+-        Expanded(
+-          flex: 2,
+-          child: Text(
+-            value,
+-            style: EGoTypography.bodyMedium.copyWith(
+-              fontWeight: FontWeight.w500,
++          const SizedBox(height: 16),
++
++          // Title & Close Button
++          Row(
++            mainAxisAlignment: MainAxisAlignment.spaceBetween,
++            children: [
++              const Text(
++                'How was your ride?',
++                style: TextStyle(
++                  fontFamily: 'Manrope',
++                  fontSize: 18,
++                  fontWeight: FontWeight.w700,
++                  color: Color(0xFF142B45),
++                  letterSpacing: -0.2,
++                ),
++              ),
++              InkWell(
++                onTap: () => Navigator.pop(context),
++                borderRadius: BorderRadius.circular(16),
++                child: Container(
++                  width: 32,
++                  height: 32,
++                  decoration: const BoxDecoration(
++                    color: Color(0xFFF1F5F9),
++                    shape: BoxShape.circle,
++                  ),
++                  child: const Icon(
++                    Icons.close_rounded,
++                    size: 16,
++                    color: Color(0xFF8490A0),
++                  ),
++                ),
++              ),
++            ],
++          ),
++          const SizedBox(height: 6),
++
++          // Supporting Text
++          RichText(
++            text: TextSpan(
++              style: const TextStyle(
++                fontFamily: 'Inter',
++                fontSize: 13,
++                color: Color(0xFF8490A0),
++              ),
++              children: [
++                const TextSpan(text: 'Your feedback helps keep rides with '),
++                TextSpan(
++                  text: driverName,
++                  style: const TextStyle(
++                    fontWeight: FontWeight.w600,
++                    color: Color(0xFF142B45),
++                  ),
++                ),
++                const TextSpan(text: ' safe and reliable.'),
++              ],
+             ),
+-            textAlign: TextAlign.right,
+-            maxLines: 1,
+-            overflow: TextOverflow.ellipsis,
+           ),
+-        ),
+-      ],
++          const SizedBox(height: 16),
++
++          // 5-Star Rating Row
++          Row(
++            mainAxisAlignment: MainAxisAlignment.center,
++            children: List.generate(5, (index) {
++              final starIndex = index + 1;
++              final isFilled = starIndex <= _rating;
++
++              return IconButton(
++                key: Key('rating_star_$starIndex'),
++                onPressed: () {
++                  setState(() {
++                    _rating = starIndex;
++                  });
++                },
++                iconSize: 36,
++                padding: const EdgeInsets.symmetric(horizontal: 4),
++                icon: Icon(
++                  Icons.star_rounded,
++                  color: isFilled
++                      ? const Color(0xFFFFC928) // Gold
++                      : const Color(0xFFE5E9EF), // Unselected
++                ),
++              );
++            }),
++          ),
++          const SizedBox(height: 4),
++
++          // Rating Description
++          Center(
++            child: Text(
++              _getRatingDescription(_rating),
++              style: const TextStyle(
++                fontFamily: 'Inter',
++                fontSize: 13,
++                fontWeight: FontWeight.w600,
++                color: Color(0xFF142B45),
++              ),
++            ),
++          ),
++          const SizedBox(height: 16),
++
++          // Feedback Tags Section
++          const Text(
++            'What went well?',
++            style: TextStyle(
++              fontFamily: 'Inter',
++              fontSize: 12,
++              fontWeight: FontWeight.w600,
++              color: Color(0xB3142B45), // Navy 70%
++            ),
++          ),
++          const SizedBox(height: 8),
++
++          Wrap(
++            spacing: 6,
++            runSpacing: 6,
++            children: _availableTags.map((tag) {
++              final isSelected = _selectedTags.contains(tag);
++
++              return InkWell(
++                key: Key('tag_$tag'),
++                onTap: () => _toggleTag(tag),
++                borderRadius: BorderRadius.circular(9999),
++                child: Container(
++                  padding: const EdgeInsets.symmetric(
++                    horizontal: 12,
++                    vertical: 7,
++                  ),
++                  decoration: BoxDecoration(
++                    color: isSelected
++                        ? const Color(0xFFFFF8E5)
++                        : Colors.transparent,
++                    borderRadius: BorderRadius.circular(9999),
++                    border: Border.all(
++                      color: isSelected
++                          ? const Color(0xFFFFC928)
++                          : const Color(0xFFE5E9EF),
++                      width: 1,
++                    ),
++                  ),
++                  child: Text(
++                    tag,
++                    style: TextStyle(
++                      fontFamily: 'Inter',
++                      fontSize: 12,
++                      fontWeight:
++                          isSelected ? FontWeight.w600 : FontWeight.w500,
++                      color: const Color(0xFF142B45),
++                    ),
++                  ),
++                ),
++              );
++            }).toList(),
++          ),
++          const SizedBox(height: 20),
++
++          // Submit Button
++          SizedBox(
++            height: 48,
++            child: ElevatedButton(
++              key: const Key('submit_rating_btn'),
++              onPressed: (_rating == 0 || _isSubmitting)
++                  ? null
++                  : _submitRating,
++              style: ElevatedButton.styleFrom(
++                backgroundColor: const Color(0xFFFFC928),
++                foregroundColor: const Color(0xFF142B45),
++                disabledBackgroundColor: const Color(0xFFFFF4D2),
++                disabledForegroundColor: const Color(0x66142B45),
++                elevation: 0,
++                shape: roundedRectangleRadius(9999),
++              ),
++              child: _isSubmitting
++                  ? const SizedBox(
++                      width: 20,
++                      height: 20,
++                      child: CircularProgressIndicator(
++                        strokeWidth: 2,
++                        color: Color(0xFF142B45),
++                      ),
++                    )
++                  : const Text(
++                      'Submit rating',
++                      style: TextStyle(
++                        fontFamily: 'Manrope',
++                        fontSize: 15,
++                        fontWeight: FontWeight.w700,
++                      ),
++                    ),
++            ),
++          ),
++        ],
++      ),
+     );
+   }
+ }
+diff --git a/E-go/lib/features/booking/presentation/widgets/place_order_map_summary.dart b/E-go/lib/features/booking/presentation/widgets/place_order_map_summary.dart
+index 5f8c3ee..983c48d 100644
+--- a/E-go/lib/features/booking/presentation/widgets/place_order_map_summary.dart
++++ b/E-go/lib/features/booking/presentation/widgets/place_order_map_summary.dart
+@@ -1,6 +1,7 @@
+ import 'package:flutter/material.dart';
+ import 'package:flutter_map/flutter_map.dart';
+ import 'package:latlong2/latlong.dart';
++import 'package:e_go/features/home/data/map_tile_config.dart';
+ import 'package:e_go/features/location/domain/location_model.dart';
+ import 'package:e_go/features/routing/domain/models/route_result.dart';
+ import 'review_map_markers.dart';
+@@ -9,8 +10,8 @@ import 'review_map_markers.dart';
+ ///
+ /// Features:
+ /// - Real OpenStreetMap raster/vector tiles
+-/// - Real road-following polyline with navy (#142B45) stroke and yellow (#FFC928) underlay
+-/// - Verified pickup and destination custom beacon pins with callout labels
++/// - Route-provider polyline with navy (#142B45) stroke and yellow (#FFC928) underlay
++/// - Pickup and destination custom beacon pins with callout labels
+ /// - Floating distance & duration pill overlay ('3.2 km · 12–15 min')
+ /// - Visible map attribution complying with provider guidelines
+ /// - Auto-fitting camera bounds with responsive bottom sheet clearance padding
+@@ -71,11 +72,11 @@ class _PlaceOrderMapSummaryState extends State<PlaceOrderMapSummary> {
+     final bounds = _computeBounds();
+ 
+     final routeKey = ValueKey(
+-      '${widget.pickup.coordinate.latitude.toStringAsFixed(4)}-'
+-      '${widget.pickup.coordinate.longitude.toStringAsFixed(4)}-'
+-      '${widget.destination.coordinate.latitude.toStringAsFixed(4)}-'
+-      '${widget.destination.coordinate.longitude.toStringAsFixed(4)}-'
+-      '${route?.geometry.length ?? 0}',
++      '${widget.pickup.coordinate.latitude.toStringAsFixed(6)}-'
++      '${widget.pickup.coordinate.longitude.toStringAsFixed(6)}-'
++      '${widget.destination.coordinate.latitude.toStringAsFixed(6)}-'
++      '${widget.destination.coordinate.longitude.toStringAsFixed(6)}-'
++      '${Object.hashAll(route?.geometry ?? const <LatLng>[])}',
+     );
+ 
+     final mapWidget = Container(
+@@ -103,13 +104,14 @@ class _PlaceOrderMapSummaryState extends State<PlaceOrderMapSummary> {
+             ),
+             children: [
+               // 1. OpenStreetMap Tile Layer
+-              TileLayer(
+-                urlTemplate: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+-                userAgentPackageName: 'com.ego.customer',
+-                tileProvider: widget.tileProvider,
+-                maxNativeZoom: 19,
+-                subdomains: const ['a', 'b', 'c'],
+-              ),
++              if (MapTileConfig.isConfigured || widget.tileProvider != null)
++                TileLayer(
++                  urlTemplate: MapTileConfig.urlTemplate,
++                  userAgentPackageName: 'com.ego.customer',
++                  tileProvider: widget.tileProvider,
++                  maxNativeZoom: 19,
++                  subdomains: const ['a', 'b', 'c'],
++                ),
+ 
+               // 2. Real Road Polyline Layer (Yellow Underlay + Deep Navy Foreground)
+               if (hasRouteGeometry)
+@@ -177,27 +179,28 @@ class _PlaceOrderMapSummaryState extends State<PlaceOrderMapSummary> {
+             ),
+           ),
+ 
+-          // OSM Map Attribution (bottom-right above sheet)
+-          Positioned(
+-            right: 8,
+-            bottom: widget.bottomPadding + 4,
+-            child: Container(
+-              padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 2),
+-              decoration: BoxDecoration(
+-                color: Colors.white.withValues(alpha: 0.75),
+-                borderRadius: BorderRadius.circular(4),
+-              ),
+-              child: const Text(
+-                '© OpenStreetMap contributors',
+-                style: TextStyle(
+-                  fontFamily: 'Inter',
+-                  fontSize: 8.5,
+-                  fontWeight: FontWeight.w500,
+-                  color: Color(0xFF64748B),
++          // Map attribution (bottom-right above sheet)
++          if (MapTileConfig.isConfigured)
++            Positioned(
++              right: 8,
++              bottom: widget.bottomPadding + 4,
++              child: Container(
++                padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 2),
++                decoration: BoxDecoration(
++                  color: Colors.white.withValues(alpha: 0.75),
++                  borderRadius: BorderRadius.circular(4),
++                ),
++                child: Text(
++                  MapTileConfig.attribution,
++                  style: const TextStyle(
++                    fontFamily: 'Inter',
++                    fontSize: 8.5,
++                    fontWeight: FontWeight.w500,
++                    color: Color(0xFF64748B),
++                  ),
+                 ),
+               ),
+             ),
+-          ),
+         ],
+       ),
+     );
+@@ -279,27 +282,49 @@ class _DistanceDurationPill extends StatelessWidget {
+           ),
+         ],
+       ),
+-      child: Row(
++      child: Column(
+         mainAxisSize: MainAxisSize.min,
++        crossAxisAlignment: CrossAxisAlignment.start,
+         children: [
+-          Container(
+-            width: 8,
+-            height: 8,
+-            decoration: const BoxDecoration(
+-              color: Color(0xFF10B981),
+-              shape: BoxShape.circle,
+-            ),
+-          ),
+-          const SizedBox(width: 7),
+-          Text(
+-            '${route!.formattedDistance} · ${route!.formattedDuration}',
+-            style: const TextStyle(
+-              fontFamily: 'Inter',
+-              fontSize: 12,
+-              fontWeight: FontWeight.w700,
+-              color: Color(0xFF142B45),
+-              letterSpacing: 0.1,
++          if (route!.isSimulated)
++            const Padding(
++              padding: EdgeInsets.only(bottom: 3),
++              child: Text(
++                'SIMULATED ROUTE',
++                style: TextStyle(
++                  fontFamily: 'Inter',
++                  fontSize: 9,
++                  fontWeight: FontWeight.w800,
++                  color: Color(0xFF9A6700),
++                  letterSpacing: 0.6,
++                ),
++              ),
+             ),
++          Row(
++            mainAxisSize: MainAxisSize.min,
++            children: [
++              Container(
++                width: 8,
++                height: 8,
++                decoration: BoxDecoration(
++                  color: route!.isSimulated
++                      ? const Color(0xFFFFC928)
++                      : const Color(0xFF10B981),
++                  shape: BoxShape.circle,
++                ),
++              ),
++              const SizedBox(width: 7),
++              Text(
++                '${route!.formattedDistance} · ${route!.formattedDuration}',
++                style: const TextStyle(
++                  fontFamily: 'Inter',
++                  fontSize: 12,
++                  fontWeight: FontWeight.w700,
++                  color: Color(0xFF142B45),
++                  letterSpacing: 0.1,
++                ),
++              ),
++            ],
+           ),
+         ],
+       ),
+diff --git a/E-go/lib/features/home/presentation/widgets/home_destination_panel.dart b/E-go/lib/features/home/presentation/widgets/home_destination_panel.dart
+index 8c7e469..e845da3 100644
+--- a/E-go/lib/features/home/presentation/widgets/home_destination_panel.dart
++++ b/E-go/lib/features/home/presentation/widgets/home_destination_panel.dart
+@@ -156,7 +156,7 @@ class HomeDestinationPanel extends StatelessWidget {
+                     crossAxisCount: 2,
+                     crossAxisSpacing: 12,
+                     mainAxisSpacing: 12,
+-                    childAspectRatio: 0.88,
++                    childAspectRatio: 0.72,
+                   ),
+                   itemBuilder: (context, index) {
+                     final item = items[index];
+diff --git a/E-go/lib/features/home/presentation/widgets/home_map_view.dart b/E-go/lib/features/home/presentation/widgets/home_map_view.dart
+index 07eccf4..816c722 100644
+--- a/E-go/lib/features/home/presentation/widgets/home_map_view.dart
++++ b/E-go/lib/features/home/presentation/widgets/home_map_view.dart
+@@ -1,10 +1,11 @@
+ import 'package:flutter/material.dart';
+ import 'package:flutter_map/flutter_map.dart';
++import 'package:latlong2/latlong.dart';
+ import 'package:provider/provider.dart';
+ 
+ import 'package:e_go/app/app_state.dart';
++import 'package:e_go/features/home/data/map_tile_config.dart';
+ import 'package:e_go/features/home/presentation/widgets/home_current_location_marker.dart';
+-import 'package:e_go/features/home/presentation/widgets/home_map_painter.dart';
+ import 'package:e_go/mock_data/mock_data.dart';
+ 
+ /// Interactive Home map section.
+@@ -16,10 +17,15 @@ import 'package:e_go/mock_data/mock_data.dart';
+ /// - NO floating GPS/recenter button.
+ /// - NO floating brand logo overlay.
+ class HomeMapView extends StatefulWidget {
+-  const HomeMapView({super.key, this.tileProvider});
++  const HomeMapView({
++    super.key,
++    this.tileProvider,
++    this.routeGeometry = const [],
++  });
+ 
+   /// Injectable for tests so no network tiles are requested.
+   final TileProvider? tileProvider;
++  final List<LatLng> routeGeometry;
+ 
+   @override
+   State<HomeMapView> createState() => _HomeMapViewState();
+@@ -27,22 +33,20 @@ class HomeMapView extends StatefulWidget {
+ 
+ class _HomeMapViewState extends State<HomeMapView> {
+   final MapController _mapController = MapController();
++  bool _tileFailure = MapTileConfig.showConfigurationError;
+ 
+   @override
+   Widget build(BuildContext context) {
+     final current = context.watch<AppState>().currentLocation.coordinate;
+ 
++    final pickup = context.watch<AppState>().pickupLocation?.coordinate;
++    final destination = context
++        .watch<AppState>()
++        .destinationLocation
++        ?.coordinate;
+     return Stack(
+       fit: StackFit.expand,
+       children: [
+-        // 1. Reference Stylized Map Painter Background
+-        const Positioned.fill(
+-          child: CustomPaint(
+-            painter: HomeMapStylingPainter(),
+-          ),
+-        ),
+-
+-        // 2. Interactive FlutterMap with TileLayer & MarkerLayer
+         FlutterMap(
+           mapController: _mapController,
+           options: MapOptions(
+@@ -56,26 +60,101 @@ class _HomeMapViewState extends State<HomeMapView> {
+             ),
+           ),
+           children: [
+-            TileLayer(
+-              urlTemplate: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+-              userAgentPackageName: 'com.ego.customer',
+-              tileProvider: widget.tileProvider,
+-            ),
+-            if (current != null)
++            if (MapTileConfig.isConfigured || widget.tileProvider != null)
++              TileLayer(
++                urlTemplate: MapTileConfig.urlTemplate,
++                userAgentPackageName: 'com.ego.customer',
++                tileProvider: widget.tileProvider,
++                errorTileCallback: (_, __, ___) {
++                  if (mounted && !_tileFailure) {
++                    setState(() => _tileFailure = true);
++                  }
++                },
++              ),
++            if (MapTileConfig.isConfigured)
++              RichAttributionWidget(
++                attributions: [
++                  TextSourceAttribution(MapTileConfig.attribution),
++                ],
++                alignment: AttributionAlignment.bottomRight,
++              ),
++            if (widget.routeGeometry.length > 1)
++              PolylineLayer(
++                polylines: [
++                  Polyline(
++                    points: widget.routeGeometry,
++                    color: const Color(0xFF142B45),
++                    strokeWidth: 5,
++                  ),
++                ],
++              ),
++            if (current != null || pickup != null || destination != null)
+               MarkerLayer(
+                 markers: [
+-                  Marker(
+-                    point: current,
+-                    width: 180,
+-                    height: 74,
+-                    alignment: Alignment.center,
+-                    child: const HomeCurrentLocationMarker(),
+-                  ),
++                  if (current != null)
++                    Marker(
++                      point: current,
++                      width: 180,
++                      height: 74,
++                      child: const HomeCurrentLocationMarker(),
++                    ),
++                  if (pickup != null)
++                    Marker(
++                      point: pickup,
++                      width: 38,
++                      height: 42,
++                      child: const _MapPin(
++                        color: Color(0xFFFFC928),
++                        icon: Icons.trip_origin,
++                      ),
++                    ),
++                  if (destination != null)
++                    Marker(
++                      point: destination,
++                      width: 38,
++                      height: 42,
++                      child: const _MapPin(
++                        color: Color(0xFF142B45),
++                        icon: Icons.flag_rounded,
++                      ),
++                    ),
+                 ],
+               ),
+           ],
+         ),
++        if (_tileFailure)
++          const Positioned(
++            left: 12,
++            bottom: 12,
++            child: DecoratedBox(
++              decoration: BoxDecoration(
++                color: Color(0xFFF5F7FA),
++                borderRadius: BorderRadius.all(Radius.circular(8)),
++              ),
++              child: Padding(
++                padding: EdgeInsets.symmetric(horizontal: 10, vertical: 7),
++                child: Text('Map tiles unavailable. Check your connection.'),
++              ),
++            ),
++          ),
+       ],
+     );
+   }
+ }
++
++class _MapPin extends StatelessWidget {
++  const _MapPin({required this.color, required this.icon});
++  final Color color;
++  final IconData icon;
++
++  @override
++  Widget build(BuildContext context) => DecoratedBox(
++    decoration: BoxDecoration(
++      color: color,
++      shape: BoxShape.circle,
++      border: Border.all(color: Colors.white, width: 2),
++      boxShadow: const [BoxShadow(color: Colors.black26, blurRadius: 5)],
++    ),
++    child: Icon(icon, color: Colors.white, size: 20),
++  );
++}
+diff --git a/E-go/lib/features/home/presentation/widgets/popular_destination_card.dart b/E-go/lib/features/home/presentation/widgets/popular_destination_card.dart
+index a43f610..012f195 100644
+--- a/E-go/lib/features/home/presentation/widgets/popular_destination_card.dart
++++ b/E-go/lib/features/home/presentation/widgets/popular_destination_card.dart
+@@ -10,7 +10,7 @@ import 'package:e_go/features/location/domain/popular_destination_model.dart';
+ /// - 10px internal padding
+ /// - Fine hairline border: #E8ECF2
+ /// - Card shadow: 0 8px 24px -4px rgba(20, 43, 69, 0.06)
+-/// - Top 96px image with 12px rounded corners and BoxFit.cover
++/// - Responsive image with 12px rounded corners and BoxFit.cover
+ /// - Fallback placeholder container if image asset fails to load
+ /// - Destination title: 14px bold in deep navy (#142B45)
+ class PopularDestinationCard extends StatelessWidget {
+@@ -37,13 +37,10 @@ class PopularDestinationCard extends StatelessWidget {
+           splashColor: EGoColors.brandPrimary.withValues(alpha: 0.12),
+           highlightColor: EGoColors.brandPrimary.withValues(alpha: 0.06),
+           child: Container(
+-            padding: const EdgeInsets.all(10),
++            padding: const EdgeInsets.all(8),
+             decoration: BoxDecoration(
+               borderRadius: BorderRadius.circular(16),
+-              border: Border.all(
+-                color: const Color(0xFFE8ECF2),
+-                width: 1,
+-              ),
++              border: Border.all(color: const Color(0xFFE8ECF2), width: 1),
+               boxShadow: [
+                 BoxShadow(
+                   color: const Color(0xFF142B45).withValues(alpha: 0.06),
+@@ -53,50 +50,56 @@ class PopularDestinationCard extends StatelessWidget {
+                 ),
+               ],
+             ),
+-            child: Column(
+-              crossAxisAlignment: CrossAxisAlignment.start,
+-              mainAxisSize: MainAxisSize.min,
+-              children: [
+-                // Top image container: height 96px, rounded 12px
+-                ClipRRect(
+-                  borderRadius: BorderRadius.circular(12),
+-                  child: SizedBox(
+-                    height: 96,
+-                    width: double.infinity,
+-                    child: Image.asset(
+-                      destination.imageAsset,
+-                      fit: BoxFit.cover,
+-                      errorBuilder: (context, error, stackTrace) {
+-                        return Container(
+-                          color: const Color(0xFFF0F3F7),
+-                          child: Center(
+-                            child: Icon(
+-                              Icons.location_on,
+-                              size: 32,
+-                              color: EGoColors.brandPrimary,
+-                            ),
++            child: LayoutBuilder(
++              builder: (context, constraints) {
++                final titleHeight = (constraints.maxHeight * 0.24)
++                    .clamp(36.0, 44.0)
++                    .toDouble();
++                return Column(
++                  crossAxisAlignment: CrossAxisAlignment.stretch,
++                  children: [
++                    Expanded(
++                      child: ClipRRect(
++                        borderRadius: BorderRadius.circular(12),
++                        child: Image.asset(
++                          destination.imageAsset,
++                          fit: BoxFit.cover,
++                          errorBuilder: (context, error, stackTrace) {
++                            return Container(
++                              color: const Color(0xFFF0F3F7),
++                              child: Center(
++                                child: Icon(
++                                  Icons.location_on,
++                                  size: 32,
++                                  color: EGoColors.brandPrimary,
++                                ),
++                              ),
++                            );
++                          },
++                        ),
++                      ),
++                    ),
++                    SizedBox(
++                      height: titleHeight,
++                      child: Center(
++                        child: Text(
++                          destination.displayName,
++                          maxLines: 2,
++                          overflow: TextOverflow.ellipsis,
++                          textAlign: TextAlign.center,
++                          style: const TextStyle(
++                            fontFamily: 'Inter',
++                            fontSize: 14,
++                            fontWeight: FontWeight.w700,
++                            height: 1.2,
++                            color: Color(0xFF142B45),
+                           ),
+-                        );
+-                      },
++                        ),
++                      ),
+                     ),
+-                  ),
+-                ),
+-                const SizedBox(height: 10),
+-
+-                // Destination title: 14px bold navy
+-                Text(
+-                  destination.displayName,
+-                  maxLines: 1,
+-                  overflow: TextOverflow.ellipsis,
+-                  style: const TextStyle(
+-                    fontFamily: 'Inter',
+-                    fontSize: 14,
+-                    fontWeight: FontWeight.w700,
+-                    height: 1.25,
+-                    color: Color(0xFF142B45),
+-                  ),
+-                ),
+-              ],
++                  ],
++                );
++              },
+             ),
+           ),
+         ),
+diff --git a/E-go/lib/features/location/data/current_location_service.dart b/E-go/lib/features/location/data/current_location_service.dart
+index 2d23b72..4ba6d87 100644
+--- a/E-go/lib/features/location/data/current_location_service.dart
++++ b/E-go/lib/features/location/data/current_location_service.dart
+@@ -1,10 +1,10 @@
+ // Current-location access for the customer app.
+ //
+-// There is no geolocation package in this build. The default service reports
+-// that current location is unavailable and never invents a coordinate. A real
+-// implementation can replace it without changing the booking flow.
++// GPS access stays behind this service so widgets and booking state do not
++// depend directly on Geolocator.
+ 
+ import 'package:latlong2/latlong.dart';
++import 'package:geolocator/geolocator.dart';
+ 
+ enum CurrentLocationStatus { available, unavailable, permissionDenied, error }
+ 
+@@ -13,16 +13,25 @@ class CurrentLocationResult {
+     required this.status,
+     this.coordinate,
+     this.accuracy,
++    this.speed,
++    this.heading,
++    this.timestamp,
+     this.message,
+   });
+ 
+   const CurrentLocationResult.available(
+     LatLng coordinate, {
+     double? accuracy,
++    double? speed,
++    double? heading,
++    DateTime? timestamp,
+   }) : this._(
+          status: CurrentLocationStatus.available,
+          coordinate: coordinate,
+          accuracy: accuracy,
++         speed: speed,
++         heading: heading,
++         timestamp: timestamp,
+        );
+ 
+   const CurrentLocationResult.unavailable([
+@@ -51,6 +60,9 @@ class CurrentLocationResult {
+   final CurrentLocationStatus status;
+   final LatLng? coordinate;
+   final double? accuracy;
++  final double? speed;
++  final double? heading;
++  final DateTime? timestamp;
+   final String? message;
+ 
+   bool get isAvailable =>
+@@ -68,3 +80,76 @@ class UnavailableCurrentLocationService implements CurrentLocationService {
+   Future<CurrentLocationResult> getCurrentLocation() async =>
+       const CurrentLocationResult.unavailable();
+ }
++
++class GeolocatorCurrentLocationService implements CurrentLocationService {
++  const GeolocatorCurrentLocationService({
++    this.accuracy = LocationAccuracy.high,
++    this.maxAccuracyMeters = 100,
++    this.maxAge = const Duration(minutes: 2),
++    this.futureLeeway = const Duration(seconds: 30),
++  });
++
++  final LocationAccuracy accuracy;
++  final double maxAccuracyMeters;
++  final Duration maxAge;
++  final Duration futureLeeway;
++
++  @override
++  Future<CurrentLocationResult> getCurrentLocation() async {
++    if (!await Geolocator.isLocationServiceEnabled()) {
++      return const CurrentLocationResult.unavailable(
++        'Turn on device location services, then try again.',
++      );
++    }
++
++    var permission = await Geolocator.checkPermission();
++    if (permission == LocationPermission.denied) {
++      permission = await Geolocator.requestPermission();
++    }
++    if (permission == LocationPermission.denied ||
++        permission == LocationPermission.deniedForever) {
++      return CurrentLocationResult.permissionDenied(
++        permission == LocationPermission.deniedForever
++            ? 'Allow location access in app settings, or choose your pickup manually.'
++            : 'Location permission was denied. Choose your pickup manually.',
++      );
++    }
++    if (permission != LocationPermission.whileInUse &&
++        permission != LocationPermission.always) {
++      return const CurrentLocationResult.permissionDenied();
++    }
++
++    try {
++      final position = await Geolocator.getCurrentPosition(
++        locationSettings: LocationSettings(
++          accuracy: accuracy,
++          timeLimit: const Duration(seconds: 12),
++        ),
++      );
++      if (!position.latitude.isFinite ||
++          !position.longitude.isFinite ||
++          position.latitude < -90 ||
++          position.latitude > 90 ||
++          position.longitude < -180 ||
++          position.longitude > 180 ||
++          !position.accuracy.isFinite ||
++          position.accuracy <= 0 ||
++          position.accuracy > maxAccuracyMeters ||
++          position.timestamp.isBefore(DateTime.now().subtract(maxAge)) ||
++          position.timestamp.isAfter(DateTime.now().add(futureLeeway))) {
++        return const CurrentLocationResult.error(
++          'The location fix is inaccurate or out of date. Try again or choose your pickup manually.',
++        );
++      }
++      return CurrentLocationResult.available(
++        LatLng(position.latitude, position.longitude),
++        accuracy: position.accuracy,
++        speed: position.speed,
++        heading: position.heading,
++        timestamp: position.timestamp,
++      );
++    } catch (_) {
++      return const CurrentLocationResult.error();
++    }
++  }
++}
+diff --git a/E-go/lib/features/location/data/location_repository.dart b/E-go/lib/features/location/data/location_repository.dart
+index f807e43..8d8c888 100644
+--- a/E-go/lib/features/location/data/location_repository.dart
++++ b/E-go/lib/features/location/data/location_repository.dart
+@@ -1,42 +1,318 @@
++import 'dart:convert';
++
++import 'package:flutter/foundation.dart';
++import 'package:http/http.dart' as http;
++import 'package:latlong2/latlong.dart';
++
++import 'package:e_go/core/booking_validation.dart';
+ import 'package:e_go/features/location/domain/location_model.dart';
+ import 'package:e_go/mock_data/mock_data.dart';
+ 
+-/// Location data repository.
+-/// Uses mock data for development. Replace with real API integration.
+-class LocationRepository {
+-  Future<List<LocationSearchResult>> searchPlaces(String query) async {
+-    await Future.delayed(const Duration(milliseconds: 300)); // Simulate network
+-
+-    if (query.trim().isEmpty) {
+-      return MockData.suggestedPlaces
+-          .map(
+-            (p) => LocationSearchResult(
+-              id: p.id,
+-              name: p.name,
+-              address: p.address,
+-              coordinate: p.coordinate,
+-              type: p.type,
+-            ),
+-          )
+-          .toList();
+-    }
+-
+-    final lowercaseQuery = query.toLowerCase();
++abstract interface class PlaceSearchProvider {
++  Future<List<LocationSearchResult>> search(String query);
++}
++
++abstract interface class ReverseGeocodingProvider {
++  Future<ReverseGeocodeResult?> reverseGeocode(LatLng coordinate);
++}
++
++class ReverseGeocodeResult {
++  const ReverseGeocodeResult({required this.name, this.address});
++
++  final String name;
++  final String? address;
++}
++
++/// Explicit no-provider implementation: the UI keeps the selected coordinates
++/// and displays them instead of making up an address.
++class UnavailableReverseGeocodingProvider implements ReverseGeocodingProvider {
++  const UnavailableReverseGeocodingProvider();
++
++  @override
++  Future<ReverseGeocodeResult?> reverseGeocode(LatLng coordinate) async => null;
++}
++
++/// Bundled Jhargram starter catalog. Its points are not represented as
++/// independently verified geographic data.
++class LocalPlaceSearchProvider implements PlaceSearchProvider {
++  const LocalPlaceSearchProvider();
++
++  @override
++  Future<List<LocationSearchResult>> search(String query) async {
++    final normalized = query.trim().toLowerCase();
+     return MockData.suggestedPlaces
+         .where(
+-          (p) =>
+-              p.name.toLowerCase().contains(lowercaseQuery) ||
+-              p.address.toLowerCase().contains(lowercaseQuery),
++          (place) =>
++              normalized.isEmpty ||
++              place.name.toLowerCase().contains(normalized) ||
++              place.address.toLowerCase().contains(normalized),
+         )
+         .map(
+-          (p) => LocationSearchResult(
+-            id: p.id,
+-            name: p.name,
+-            address: p.address,
+-            coordinate: p.coordinate,
+-            type: p.type,
++          (place) => LocationSearchResult(
++            id: place.id,
++            name: place.name,
++            address: place.address,
++            coordinate: place.coordinate,
++            type: place.type,
++            hasUnverifiedCoordinates: true,
+           ),
+         )
+-        .toList();
++        .toList(growable: false);
++  }
++}
++
++/// MapTiler client-side key is a public application key, not a server secret.
++/// Use a key restricted to the Android package/signing certificate and set it
++/// at build time with EGO_MAPTILER_API_KEY. No key means local-only search.
++class MapTilerGeocodingProvider
++    implements PlaceSearchProvider, ReverseGeocodingProvider {
++  MapTilerGeocodingProvider({
++    required this.apiKey,
++    http.Client? client,
++    this.baseUrl = 'https://api.maptiler.com/geocoding',
++    this.timeout = const Duration(seconds: 6),
++  }) : _client = client ?? _sharedClient;
++
++  static final http.Client _sharedClient = http.Client();
++
++  static const configuredApiKey = String.fromEnvironment(
++    'EGO_MAPTILER_API_KEY',
++  );
++  static const searchProximity = LatLng(22.4529, 86.9003);
++  static const _jhargramBounds = '86.55,21.95,87.25,22.85';
++
++  final String apiKey;
++  final String baseUrl;
++  final Duration timeout;
++  final http.Client _client;
++  @override
++  Future<List<LocationSearchResult>> search(String query) async {
++    final normalized = query.trim();
++    if (normalized.isEmpty || apiKey.trim().isEmpty) return const [];
++
++    final uri = Uri.parse('$baseUrl/${Uri.encodeComponent(normalized)}.json')
++        .replace(
++          queryParameters: {
++            'key': apiKey,
++            'limit': '10',
++            'country': 'in',
++            'language': 'en',
++            'bbox': _jhargramBounds,
++            'proximity':
++                '${searchProximity.longitude},${searchProximity.latitude}',
++          },
++        );
++    final response = await _client
++        .get(uri, headers: const {'User-Agent': 'E-GO-Passenger/0.1'})
++        .timeout(timeout);
++    if (response.statusCode != 200) {
++      throw http.ClientException(
++        'Geocoding provider responded with status ${response.statusCode}',
++        uri,
++      );
++    }
++
++    final decoded = jsonDecode(response.body);
++    if (decoded is! Map<String, dynamic> || decoded['features'] is! List) {
++      throw const FormatException('Invalid geocoding response');
++    }
++
++    final unique = <String, LocationSearchResult>{};
++    for (final feature in decoded['features'] as List) {
++      if (feature is! Map<String, dynamic>) continue;
++      final properties = feature['properties'];
++      final center =
++          feature['center'] ??
++          (feature['geometry'] is Map<String, dynamic>
++              ? (feature['geometry'] as Map<String, dynamic>)['coordinates']
++              : null);
++      if (properties is! Map<String, dynamic> ||
++          center is! List ||
++          center.length < 2 ||
++          center[0] is! num ||
++          center[1] is! num) {
++        continue;
++      }
++
++      final coordinate = LatLng(
++        (center[1] as num).toDouble(),
++        (center[0] as num).toDouble(),
++      );
++      if (!isValidCoordinate(coordinate)) continue;
++
++      final name =
++          _string(properties['name']) ??
++          _string(feature['text']) ??
++          _string(properties['text']);
++      if (name == null || name.isEmpty) continue;
++      final id =
++          _string(feature['id']) ??
++          '${name.toLowerCase()}:${coordinate.latitude.toStringAsFixed(5)},${coordinate.longitude.toStringAsFixed(5)}';
++      final address =
++          _string(feature['place_name']) ??
++          _string(properties['place_name']) ??
++          _string(properties['address']) ??
++          '';
++      final type = _placeType(properties['feature_type']);
++      unique.putIfAbsent(
++        id,
++        () => LocationSearchResult(
++          id: id,
++          name: name,
++          address: address,
++          coordinate: coordinate,
++          type: type,
++        ),
++      );
++    }
++    return unique.values.toList(growable: false);
+   }
++
++  @override
++  Future<ReverseGeocodeResult?> reverseGeocode(LatLng coordinate) async {
++    if (apiKey.trim().isEmpty || !isValidCoordinate(coordinate)) return null;
++
++    final uri = Uri.parse(
++      '$baseUrl/${coordinate.longitude},${coordinate.latitude}.json',
++    ).replace(queryParameters: {'key': apiKey, 'limit': '1', 'language': 'en'});
++    final response = await _client
++        .get(uri, headers: const {'User-Agent': 'E-GO-Passenger/0.1'})
++        .timeout(timeout);
++    if (response.statusCode != 200) {
++      throw http.ClientException(
++        'Geocoding provider responded with status ${response.statusCode}',
++        uri,
++      );
++    }
++
++    final decoded = jsonDecode(response.body);
++    if (decoded is! Map<String, dynamic> || decoded['features'] is! List) {
++      throw const FormatException('Invalid reverse-geocoding response');
++    }
++    final features = decoded['features'] as List;
++    if (features.isEmpty || features.first is! Map<String, dynamic>) {
++      return null;
++    }
++    final feature = features.first as Map<String, dynamic>;
++    final properties = feature['properties'];
++    if (properties is! Map<String, dynamic>) {
++      throw const FormatException('Invalid reverse-geocoding feature');
++    }
++    final name =
++        _string(properties['name']) ??
++        _string(feature['text']) ??
++        _string(properties['text']);
++    if (name == null || name.isEmpty) return null;
++    final address =
++        _string(feature['place_name']) ??
++        _string(properties['place_name']) ??
++        _string(properties['address']);
++    return ReverseGeocodeResult(name: name, address: address);
++  }
++
++  static String? _string(Object? value) {
++    if (value is! String) return null;
++    final normalized = value.trim();
++    return normalized.isEmpty ? null : normalized;
++  }
++
++  static PlaceType _placeType(Object? value) {
++    final type = value is String ? value.toLowerCase() : '';
++    if (type.contains('hospital') || type.contains('clinic')) {
++      return PlaceType.hospital;
++    }
++    if (type.contains('education') ||
++        type.contains('school') ||
++        type.contains('college')) {
++      return PlaceType.education;
++    }
++    if (type.contains('transport') || type.contains('station')) {
++      return PlaceType.transport;
++    }
++    if (type.contains('market') ||
++        type.contains('shop') ||
++        type.contains('poi')) {
++      return PlaceType.landmark;
++    }
++    if (type.contains('locality') || type.contains('neighbourhood')) {
++      return PlaceType.residential;
++    }
++    return PlaceType.other;
++  }
++}
++
++/// Uses live geocoding when configured. If the network/provider fails, retain
++/// the bundled catalog as an explicitly local fallback.
++class ConfiguredPlaceSearchProvider implements PlaceSearchProvider {
++  ConfiguredPlaceSearchProvider({MapTilerGeocodingProvider? remote})
++    : _remote =
++          remote ??
++          (MapTilerGeocodingProvider.configuredApiKey.isEmpty
++              ? null
++              : MapTilerGeocodingProvider(
++                  apiKey: MapTilerGeocodingProvider.configuredApiKey,
++                ));
++
++  final MapTilerGeocodingProvider? _remote;
++  final LocalPlaceSearchProvider _local = const LocalPlaceSearchProvider();
++
++  @override
++  Future<List<LocationSearchResult>> search(String query) async {
++    final remote = _remote;
++    if (remote == null) return _local.search(query);
++    try {
++      final live = await remote.search(query);
++      final seen = live.map((result) => _dedupeKey(result)).toSet();
++      final local = await _local.search(query);
++      return [
++        ...live,
++        ...local.where((result) => seen.add(_dedupeKey(result))),
++      ];
++    } catch (error, stackTrace) {
++      debugPrint('MapTiler search failed; using local places: $error');
++      debugPrintStack(stackTrace: stackTrace);
++      return _local.search(query);
++    }
++  }
++
++  String _dedupeKey(LocationSearchResult result) =>
++      '${result.name.trim().toLowerCase()}:${result.coordinate.latitude.toStringAsFixed(5)},${result.coordinate.longitude.toStringAsFixed(5)}';
++}
++
++class ConfiguredReverseGeocodingProvider implements ReverseGeocodingProvider {
++  ConfiguredReverseGeocodingProvider({MapTilerGeocodingProvider? remote})
++    : _remote =
++          remote ??
++          (MapTilerGeocodingProvider.configuredApiKey.isEmpty
++              ? null
++              : MapTilerGeocodingProvider(
++                  apiKey: MapTilerGeocodingProvider.configuredApiKey,
++                ));
++
++  final MapTilerGeocodingProvider? _remote;
++
++  @override
++  Future<ReverseGeocodeResult?> reverseGeocode(LatLng coordinate) async {
++    final remote = _remote;
++    if (remote == null) return null;
++    return remote.reverseGeocode(coordinate);
++  }
++}
++
++class LocationRepository {
++  LocationRepository({
++    PlaceSearchProvider? searchProvider,
++    ReverseGeocodingProvider? reverseGeocodingProvider,
++  }) : _searchProvider = searchProvider ?? ConfiguredPlaceSearchProvider(),
++       _reverseGeocodingProvider =
++           reverseGeocodingProvider ?? ConfiguredReverseGeocodingProvider();
++
++  final PlaceSearchProvider _searchProvider;
++  final ReverseGeocodingProvider _reverseGeocodingProvider;
++
++  Future<List<LocationSearchResult>> searchPlaces(String query) =>
++      _searchProvider.search(query);
++
++  Future<ReverseGeocodeResult?> reverseGeocode(LatLng coordinate) =>
++      _reverseGeocodingProvider.reverseGeocode(coordinate);
+ }
+diff --git a/E-go/lib/features/location/domain/location_model.dart b/E-go/lib/features/location/domain/location_model.dart
+index db70f3e..c9ebbba 100644
+--- a/E-go/lib/features/location/domain/location_model.dart
++++ b/E-go/lib/features/location/domain/location_model.dart
+@@ -9,6 +9,7 @@ class LocationSearchResult {
+     required this.address,
+     required this.coordinate,
+     this.type = PlaceType.other,
++    this.hasUnverifiedCoordinates = false,
+   });
+ 
+   final String id;
+@@ -16,6 +17,10 @@ class LocationSearchResult {
+   final String address;
+   final LatLng coordinate;
+   final PlaceType type;
++
++  /// True for bundled catalog entries whose geographic points were not
++  /// independently checked against a current authoritative source.
++  final bool hasUnverifiedCoordinates;
+ }
+ 
+ enum PlaceType {
+diff --git a/E-go/lib/features/location/presentation/location_search_delegate.dart b/E-go/lib/features/location/presentation/location_search_delegate.dart
+index bb6be5e..eee047a 100644
+--- a/E-go/lib/features/location/presentation/location_search_delegate.dart
++++ b/E-go/lib/features/location/presentation/location_search_delegate.dart
+@@ -1,3 +1,5 @@
++import 'dart:async';
++
+ import 'package:flutter/material.dart';
+ import 'package:e_go/app/theme/index.dart';
+ import 'package:e_go/features/location/data/location_repository.dart';
+@@ -42,55 +44,11 @@ class EGoLocationSearchDelegate extends SearchDelegate<LocationSearchResult?> {
+   }
+ 
+   Widget _buildSearchResults(BuildContext context) {
+-    return FutureBuilder<List<LocationSearchResult>>(
+-      future: repository.searchPlaces(query),
+-      builder: (context, snapshot) {
+-        if (snapshot.connectionState == ConnectionState.waiting) {
+-          return const Center(
+-            child: SizedBox(
+-              width: 24,
+-              height: 24,
+-              child: CircularProgressIndicator(
+-                strokeWidth: 2,
+-                valueColor: AlwaysStoppedAnimation<Color>(
+-                  EGoColors.brandPrimary,
+-                ),
+-              ),
+-            ),
+-          );
+-        }
+-
+-        if (snapshot.hasError) {
+-          return EGoEmptyState(
+-            icon: const Icon(Icons.error_outline),
+-            title: 'Search failed',
+-            subtitle: 'Please try again',
+-          );
+-        }
+-
+-        final results = snapshot.data ?? [];
+-
+-        if (results.isEmpty && query.isNotEmpty) {
+-          return EGoEmptyState(
+-            icon: const Icon(Icons.location_off),
+-            title: 'No results found',
+-            subtitle: 'Try a different search term',
+-          );
+-        }
+-
+-        return ListView.separated(
+-          padding: const EdgeInsets.all(EGoSpacing.lg),
+-          itemCount: results.length,
+-          separatorBuilder: (_, __) => const SizedBox(height: EGoSpacing.xs),
+-          itemBuilder: (context, index) {
+-            final result = results[index];
+-            return _LocationSearchResultTile(
+-              result: result,
+-              onTap: () => close(context, result),
+-            );
+-          },
+-        );
+-      },
++    return _DebouncedSearchResults(
++      key: ValueKey(query),
++      query: query,
++      repository: repository,
++      onSelect: (result) => close(context, result),
+     );
+   }
+ 
+@@ -112,6 +70,101 @@ class EGoLocationSearchDelegate extends SearchDelegate<LocationSearchResult?> {
+   }
+ }
+ 
++class _DebouncedSearchResults extends StatefulWidget {
++  const _DebouncedSearchResults({
++    super.key,
++    required this.query,
++    required this.repository,
++    required this.onSelect,
++  });
++
++  final String query;
++  final LocationRepository repository;
++  final ValueChanged<LocationSearchResult> onSelect;
++
++  @override
++  State<_DebouncedSearchResults> createState() =>
++      _DebouncedSearchResultsState();
++}
++
++class _DebouncedSearchResultsState extends State<_DebouncedSearchResults> {
++  Timer? _timer;
++  List<LocationSearchResult> _results = const [];
++  bool _loading = true;
++  bool _failed = false;
++
++  @override
++  void initState() {
++    super.initState();
++    _scheduleSearch();
++  }
++
++  void _scheduleSearch() {
++    _timer?.cancel();
++    _timer = Timer(const Duration(milliseconds: 250), _search);
++  }
++
++  Future<void> _search() async {
++    try {
++      final results = await widget.repository.searchPlaces(widget.query);
++      if (!mounted) return;
++      setState(() {
++        _results = results;
++        _loading = false;
++        _failed = false;
++      });
++    } catch (_) {
++      if (!mounted) return;
++      setState(() {
++        _loading = false;
++        _failed = true;
++      });
++    }
++  }
++
++  @override
++  void dispose() {
++    _timer?.cancel();
++    super.dispose();
++  }
++
++  @override
++  Widget build(BuildContext context) {
++    if (_loading) {
++      return const Center(
++        child: SizedBox(
++          width: 24,
++          height: 24,
++          child: CircularProgressIndicator(strokeWidth: 2),
++        ),
++      );
++    }
++    if (_failed) {
++      return EGoEmptyState(
++        icon: const Icon(Icons.error_outline),
++        title: 'Search failed',
++        subtitle: 'Please try again',
++      );
++    }
++    if (_results.isEmpty && widget.query.isNotEmpty) {
++      return EGoEmptyState(
++        icon: const Icon(Icons.location_off),
++        title: 'No results found',
++        subtitle: 'Try a different search term',
++      );
++    }
++    return ListView.separated(
++      padding: const EdgeInsets.all(EGoSpacing.lg),
++      itemCount: _results.length,
++      separatorBuilder: (_, __) => const SizedBox(height: EGoSpacing.xs),
++      itemBuilder: (context, index) => _LocationSearchResultTile(
++        result: _results[index],
++        onTap: () => widget.onSelect(_results[index]),
++      ),
++    );
++  }
++}
++
+ class _LocationSearchResultTile extends StatelessWidget {
+   const _LocationSearchResultTile({required this.result, required this.onTap});
+ 
+@@ -144,7 +197,9 @@ class _LocationSearchResultTile extends StatelessWidget {
+           overflow: TextOverflow.ellipsis,
+         ),
+         subtitle: Text(
+-          result.address,
++          result.hasUnverifiedCoordinates
++              ? '${result.address} · Coordinates unverified'
++              : result.address,
+           style: EGoTypography.bodySmall.copyWith(
+             color: EGoColors.onSurfaceVariant,
+           ),
+diff --git a/E-go/lib/features/location/presentation/location_selection_screen.dart b/E-go/lib/features/location/presentation/location_selection_screen.dart
+index daacc8c..ccb022d 100644
+--- a/E-go/lib/features/location/presentation/location_selection_screen.dart
++++ b/E-go/lib/features/location/presentation/location_selection_screen.dart
+@@ -118,7 +118,9 @@ class _LocationSelectionScreenState extends State<LocationSelectionScreen> {
+       SavedLocation(
+         id: result.id,
+         label: result.name,
+-        subtitle: result.address,
++        subtitle: result.hasUnverifiedCoordinates
++            ? '${result.address} · Coordinates unverified'
++            : result.address,
+         coordinate: result.coordinate,
+         icon: iconForPlaceType(result.type),
+         type: result.type,
+@@ -163,8 +165,8 @@ class _LocationSelectionScreenState extends State<LocationSelectionScreen> {
+       type: place.type == SavedPlaceType.home
+           ? PlaceType.residential
+           : (place.type == SavedPlaceType.work
+-              ? PlaceType.other
+-              : PlaceType.other),
++                ? PlaceType.other
++                : PlaceType.other),
+     );
+     _setLocation(LocationSelectionTarget.destination, location);
+   }
+@@ -353,10 +355,7 @@ class _LocationSelectionScreenState extends State<LocationSelectionScreen> {
+               if (label.isEmpty) return;
+               final address = addressController.text.trim();
+ 
+-              final updated = place.copyWith(
+-                label: label,
+-                address: address,
+-              );
++              final updated = place.copyWith(label: label, address: address);
+ 
+               await _savedPlacesStore.updatePlace(updated);
+               if (!dialogCtx.mounted) return;
+@@ -479,10 +478,7 @@ class _LocationSelectionScreenState extends State<LocationSelectionScreen> {
+           ),
+           bottom: PreferredSize(
+             preferredSize: const Size.fromHeight(1.0),
+-            child: Container(
+-              color: const Color(0x0A142B45),
+-              height: 1.0,
+-            ),
++            child: Container(color: const Color(0x0A142B45), height: 1.0),
+           ),
+         ),
+ 
+@@ -497,7 +493,12 @@ class _LocationSelectionScreenState extends State<LocationSelectionScreen> {
+                   child: ConstrainedBox(
+                     constraints: const BoxConstraints(maxWidth: 560.0),
+                     child: ListView(
+-                      padding: const EdgeInsets.fromLTRB(20.0, 16.0, 20.0, 20.0),
++                      padding: const EdgeInsets.fromLTRB(
++                        20.0,
++                        16.0,
++                        20.0,
++                        20.0,
++                      ),
+                       children: [
+                         // ── B. Pickup Timing Segmented Selector ──
+                         PickupTimingSelector(
+diff --git a/E-go/lib/features/location/presentation/map_location_picker_screen.dart b/E-go/lib/features/location/presentation/map_location_picker_screen.dart
+index 48fcebd..e18c76c 100644
+--- a/E-go/lib/features/location/presentation/map_location_picker_screen.dart
++++ b/E-go/lib/features/location/presentation/map_location_picker_screen.dart
+@@ -1,3 +1,5 @@
++import 'dart:async';
++
+ import 'package:flutter/material.dart';
+ import 'package:flutter_map/flutter_map.dart';
+ import 'package:latlong2/latlong.dart';
+@@ -6,6 +8,7 @@ import 'package:provider/provider.dart';
+ import 'package:e_go/app/app_state.dart';
+ import 'package:e_go/app/theme/index.dart';
+ import 'package:e_go/core/booking_validation.dart';
++import 'package:e_go/features/home/data/map_tile_config.dart';
+ import 'package:e_go/features/location/data/location_repository.dart';
+ import 'package:e_go/features/location/domain/location_model.dart';
+ import 'package:e_go/features/location/presentation/location_search_delegate.dart';
+@@ -23,12 +26,14 @@ class MapLocationPickerScreen extends StatefulWidget {
+     super.key,
+     required this.target,
+     this.tileProvider,
++    this.locationRepository,
+   });
+ 
+   final LocationSelectionTarget target;
+ 
+   /// Injectable for tests so no network tiles are requested.
+   final TileProvider? tileProvider;
++  final LocationRepository? locationRepository;
+ 
+   @override
+   State<MapLocationPickerScreen> createState() =>
+@@ -44,17 +49,24 @@ class MapLocationPickerResult {
+ 
+ class _MapLocationPickerScreenState extends State<MapLocationPickerScreen> {
+   final MapController _mapController = MapController();
+-  final LocationRepository _repository = LocationRepository();
++  late final LocationRepository _repository;
++  Timer? _reverseGeocodeTimer;
++  int _reverseGeocodeRequest = 0;
+ 
+   late LocationSelectionTarget _target;
+   SavedLocation? _candidate;
+   LatLng _centerCoordinate = MockData.jhargramCenter;
+   bool _isLocating = false;
+   bool _mapReady = false;
++  bool get _hasTileLayer =>
++      MapTileConfig.isConfigured || widget.tileProvider != null;
++  bool _tileFailure = MapTileConfig.showConfigurationError;
+ 
+   @override
+   void initState() {
+     super.initState();
++    _repository = widget.locationRepository ?? LocationRepository();
++    _tileFailure = MapTileConfig.showConfigurationError;
+     _target = widget.target;
+     final appState = context.read<AppState>();
+     _candidate = _savedFor(appState, _target);
+@@ -91,7 +103,39 @@ class _MapLocationPickerScreenState extends State<MapLocationPickerScreen> {
+ 
+   void _onMapPositionChanged(MapCamera camera, bool hasGesture) {
+     if (!hasGesture || !isValidCoordinate(camera.center)) return;
+-    setState(() => _candidate = _pinned(camera.center));
++    final coordinate = camera.center;
++    setState(() => _candidate = _pinned(coordinate));
++    _reverseGeocodeTimer?.cancel();
++    final request = ++_reverseGeocodeRequest;
++    _reverseGeocodeTimer = Timer(const Duration(milliseconds: 450), () {
++      _resolveAddress(coordinate, request);
++    });
++  }
++
++  Future<void> _resolveAddress(LatLng coordinate, int request) async {
++    ReverseGeocodeResult? result;
++    try {
++      result = await _repository.reverseGeocode(coordinate);
++    } catch (_) {
++      return;
++    }
++    if (!mounted ||
++        request != _reverseGeocodeRequest ||
++        result == null ||
++        result.name.trim().isEmpty) {
++      return;
++    }
++    final resolved = result;
++    setState(() {
++      _candidate = SavedLocation(
++        id: 'map-${_target.name}-${coordinate.latitude.toStringAsFixed(5)}-${coordinate.longitude.toStringAsFixed(5)}',
++        label: resolved.name,
++        subtitle: resolved.address,
++        coordinate: coordinate,
++        icon: Icons.location_on,
++        type: PlaceType.other,
++      );
++    });
+   }
+ 
+   SavedLocation _pinned(LatLng coordinate) {
+@@ -111,6 +155,7 @@ class _MapLocationPickerScreenState extends State<MapLocationPickerScreen> {
+     if (target == _target) return;
+ 
+     final appState = context.read<AppState>();
++    _cancelReverseGeocode();
+     final candidate = _savedFor(appState, target);
+     final other = _otherTarget(target);
+     final center =
+@@ -126,17 +171,31 @@ class _MapLocationPickerScreenState extends State<MapLocationPickerScreen> {
+     _moveMap(center);
+   }
+ 
++  void _cancelReverseGeocode() {
++    _reverseGeocodeTimer?.cancel();
++    _reverseGeocodeRequest++;
++  }
++
++  @override
++  void dispose() {
++    _cancelReverseGeocode();
++    super.dispose();
++  }
++
+   Future<void> _openSearch() async {
+     final result = await showSearch<LocationSearchResult?>(
+       context: context,
+       delegate: EGoLocationSearchDelegate(repository: _repository),
+     );
+     if (!mounted || result == null) return;
++    _cancelReverseGeocode();
+ 
+     final location = SavedLocation(
+       id: result.id,
+       label: result.name,
+-      subtitle: result.address,
++      subtitle: result.hasUnverifiedCoordinates
++          ? '${result.address} · Coordinates unverified'
++          : result.address,
+       coordinate: result.coordinate,
+       icon: iconForPlaceType(result.type),
+       type: result.type,
+@@ -152,6 +211,7 @@ class _MapLocationPickerScreenState extends State<MapLocationPickerScreen> {
+   Future<void> _useCurrentLocation() async {
+     if (_isLocating) return;
+ 
++    _cancelReverseGeocode();
+     setState(() => _isLocating = true);
+     final appState = context.read<AppState>();
+     await appState.refreshCurrentLocation();
+@@ -234,11 +294,24 @@ class _MapLocationPickerScreenState extends State<MapLocationPickerScreen> {
+               onPositionChanged: _onMapPositionChanged,
+             ),
+             children: [
+-              TileLayer(
+-                urlTemplate: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+-                userAgentPackageName: 'com.ego.customer',
+-                tileProvider: widget.tileProvider,
+-              ),
++              if (_hasTileLayer)
++                TileLayer(
++                  urlTemplate: MapTileConfig.urlTemplate,
++                  userAgentPackageName: 'com.ego.customer',
++                  tileProvider: widget.tileProvider,
++                  errorTileCallback: (_, __, ___) {
++                    if (mounted && !_tileFailure) {
++                      setState(() => _tileFailure = true);
++                    }
++                  },
++                ),
++              if (MapTileConfig.isConfigured)
++                RichAttributionWidget(
++                  attributions: [
++                    TextSourceAttribution(MapTileConfig.attribution),
++                  ],
++                  alignment: AttributionAlignment.bottomRight,
++                ),
+             ],
+           ),
+ 
+@@ -286,6 +359,21 @@ class _MapLocationPickerScreenState extends State<MapLocationPickerScreen> {
+             ),
+           ),
+ 
++          if (_tileFailure)
++            const Positioned(
++              left: 12,
++              top: 72,
++              child: Material(
++                color: EGoColors.surface,
++                child: Padding(
++                  padding: EdgeInsets.all(EGoSpacing.sm),
++                  child: Text(
++                    'Map tiles unavailable. You can still select a point.',
++                  ),
++                ),
++              ),
++            ),
++
+           Positioned(
+             top: EGoSpacing.md,
+             left: EGoSpacing.lg,
+diff --git a/E-go/lib/features/routing/data/services/caching_route_service.dart b/E-go/lib/features/routing/data/services/caching_route_service.dart
+index 8151768..3e6b66f 100644
+--- a/E-go/lib/features/routing/data/services/caching_route_service.dart
++++ b/E-go/lib/features/routing/data/services/caching_route_service.dart
+@@ -1,4 +1,5 @@
+ import 'dart:async';
++import 'package:flutter/foundation.dart';
+ import 'package:latlong2/latlong.dart';
+ import 'package:e_go/core/mock_pricing.dart';
+ import '../../domain/models/route_result.dart';
+@@ -7,31 +8,43 @@ import 'jhargram_road_network_service.dart';
+ import 'osrm_route_service.dart';
+ import 'platform_env.dart';
+ 
+-/// Production-ready composite route service featuring:
++/// Route service wrapper featuring:
+ /// - In-memory LRU route cache
+ /// - Request deduplication (in-flight request sharing)
+-/// - Safe fallback to local Jhargram road network engine on network/timeout errors
+-/// - Stale response protection
+-/// - Cross-platform compatibility (Web, Android, iOS)
++/// - Debug-only fallback to the local Jhargram route simulator
++/// - Explicit route-unavailable results when providers fail
+ class CompositeRouteService implements RouteService {
+   CompositeRouteService({
+     RouteService? primaryService,
+     RouteService? fallbackService,
+-  }) : _primary = primaryService ?? OsrmRouteService(),
+-       _fallback = fallbackService ?? const JhargramRoadNetworkService();
++    bool? allowSyntheticFallback,
++  }) : _primary = primaryService ?? _defaultPrimaryService(),
++       _fallback = fallbackService ?? const JhargramRoadNetworkService(),
++       _allowSyntheticFallback = allowSyntheticFallback ?? kDebugMode;
+ 
+   final RouteService _primary;
+   final RouteService _fallback;
++  final bool _allowSyntheticFallback;
++
++  @override
++  String get cacheIdentity =>
++      'composite:${_primary.cacheIdentity}:synthetic=$_allowSyntheticFallback';
+ 
+   final Map<String, RouteResult> _cache = {};
+   final Map<String, Future<RouteResult>> _inFlight = {};
+ 
+   static const int _maxCacheEntries = 64;
+ 
+-  String _cacheKey(LatLng pickup, LatLng destination, VehicleType? vehicleType) {
+-    return '${pickup.latitude.toStringAsFixed(4)},${pickup.longitude.toStringAsFixed(4)}->'
+-        '${destination.latitude.toStringAsFixed(4)},${destination.longitude.toStringAsFixed(4)}'
+-        ':${vehicleType?.name ?? 'default'}';
++  String _cacheKey(
++    LatLng pickup,
++    LatLng destination,
++    VehicleType? vehicleType,
++  ) {
++    return '${pickup.latitude.toStringAsFixed(6)},${pickup.longitude.toStringAsFixed(6)}->'
++        '${destination.latitude.toStringAsFixed(6)},${destination.longitude.toStringAsFixed(6)}'
++        ':${vehicleType?.name ?? 'default'}'
++        '|primary:${_primary.cacheIdentity}|fallback:${_fallback.cacheIdentity}'
++        '|synthetic:$_allowSyntheticFallback';
+   }
+ 
+   @override
+@@ -45,8 +58,10 @@ class CompositeRouteService implements RouteService {
+     // 1. Check in-memory cache
+     if (_cache.containsKey(key)) {
+       final cached = _cache[key]!;
+-      // Cache valid for 30 minutes
+-      if (DateTime.now().difference(cached.timestamp).inMinutes < 30) {
++      final age = DateTime.now().difference(cached.timestamp);
++      if (!age.isNegative && age < const Duration(minutes: 30)) {
++        _cache.remove(key);
++        _cache[key] = cached;
+         return RouteResult(
+           geometry: cached.geometry,
+           distanceMeters: cached.distanceMeters,
+@@ -57,8 +72,10 @@ class CompositeRouteService implements RouteService {
+           providerName: '${cached.providerName} (Cached)',
+           timestamp: cached.timestamp,
+           isFromCache: true,
++          isSimulated: cached.isSimulated,
+         );
+       }
++      _cache.remove(key);
+     }
+ 
+     // 2. In-flight request deduplication
+@@ -70,7 +87,6 @@ class CompositeRouteService implements RouteService {
+       pickup: pickup,
+       destination: destination,
+       vehicleType: vehicleType,
+-      key: key,
+     );
+ 
+     _inFlight[key] = future;
+@@ -93,10 +109,9 @@ class CompositeRouteService implements RouteService {
+     required LatLng pickup,
+     required LatLng destination,
+     VehicleType? vehicleType,
+-    required String key,
+   }) async {
+     // In flutter test environments, immediately route via local road network
+-    if (isFlutterTest()) {
++    if (_allowSyntheticFallback && isFlutterTest()) {
+       return await _fallback.calculateRoute(
+         pickup: pickup,
+         destination: destination,
+@@ -111,10 +126,22 @@ class CompositeRouteService implements RouteService {
+         vehicleType: vehicleType,
+       );
+     } catch (_) {
+-      return await _fallback.calculateRoute(
++      if (_allowSyntheticFallback) {
++        try {
++          return await _fallback.calculateRoute(
++            pickup: pickup,
++            destination: destination,
++            vehicleType: vehicleType,
++          );
++        } catch (_) {
++          // Fall through to one explicit unavailable result.
++        }
++      }
++      return RouteResult.failed(
++        errorMessage: 'Live route service is unavailable. Please try again.',
+         pickup: pickup,
+         destination: destination,
+-        vehicleType: vehicleType,
++        providerName: 'Live route service',
+       );
+     }
+   }
+@@ -122,3 +149,25 @@ class CompositeRouteService implements RouteService {
+   /// Clears route cache.
+   void clearCache() => _cache.clear();
+ }
++
++RouteService _defaultPrimaryService() =>
++    kDebugMode ? OsrmRouteService() : const UnavailableRouteService();
++
++class UnavailableRouteService implements RouteService {
++  const UnavailableRouteService();
++
++  @override
++  String get cacheIdentity => 'routing-not-configured';
++
++  @override
++  Future<RouteResult> calculateRoute({
++    required LatLng pickup,
++    required LatLng destination,
++    VehicleType? vehicleType,
++  }) async => RouteResult.failed(
++    errorMessage: 'Live route service is not configured for this build.',
++    pickup: pickup,
++    destination: destination,
++    providerName: 'Unavailable',
++  );
++}
+diff --git a/E-go/lib/features/routing/data/services/jhargram_road_network_service.dart b/E-go/lib/features/routing/data/services/jhargram_road_network_service.dart
+index 74436ca..140014a 100644
+--- a/E-go/lib/features/routing/data/services/jhargram_road_network_service.dart
++++ b/E-go/lib/features/routing/data/services/jhargram_road_network_service.dart
+@@ -1,21 +1,22 @@
+ import 'dart:math' as math;
++import 'package:flutter/foundation.dart';
+ import 'package:flutter_map/flutter_map.dart';
+ import 'package:latlong2/latlong.dart';
+ import 'package:e_go/core/mock_pricing.dart';
+ import '../../domain/models/route_result.dart';
+ import '../../domain/services/route_service.dart';
+ 
+-/// Road-network routing service with verified Jhargram street network geometry.
+-///
+-/// Traces actual roads (SH-5, Palace Road, Station Road, Hospital Road, etc.)
+-/// rather than straight lines, guaranteeing real geographic road following
+-/// even in offline environments or automated test runners.
++/// Development-only route simulator based on hand-authored Jhargram corridors.
++/// Its output is not verified navigation data and must never be used in release.
+ class JhargramRoadNetworkService implements RouteService {
+   const JhargramRoadNetworkService();
+ 
+-  static const _providerName = 'Jhargram Road Engine';
++  static const _providerName = 'Development route simulator';
+ 
+-  /// Verified road polyline for Jhargram Bazar -> Jhargram Palace.
++  @override
++  String get cacheIdentity => 'jhargram-route-simulator:v1';
++
++  /// Simulated corridor for Jhargram Bazar -> Jhargram Palace.
+   static const List<LatLng> bazarToPalaceRoadPoints = [
+     LatLng(22.47010, 86.91520), // Jhargram Bazar Main Area
+     LatLng(22.46820, 86.91380), // Bazar South / Main Road Exit
+@@ -31,7 +32,7 @@ class JhargramRoadNetworkService implements RouteService {
+     LatLng(22.44800, 86.89500), // Jhargram Palace, Palace Road
+   ];
+ 
+-  /// Verified road polyline for Station -> Bazar.
++  /// Simulated corridor for Station -> Bazar.
+   static const List<LatLng> stationToBazarRoadPoints = [
+     LatLng(22.45290, 86.90030), // Jhargram Station
+     LatLng(22.45380, 86.90120), // Station Approach
+@@ -44,7 +45,7 @@ class JhargramRoadNetworkService implements RouteService {
+     LatLng(22.47010, 86.91520), // Jhargram Bazar
+   ];
+ 
+-  /// Verified road polyline for Station -> Palace.
++  /// Simulated corridor for Station -> Palace.
+   static const List<LatLng> stationToPalaceRoadPoints = [
+     LatLng(22.45290, 86.90030), // Jhargram Station
+     LatLng(22.45250, 86.89980), // Station Chowk
+@@ -77,6 +78,15 @@ class JhargramRoadNetworkService implements RouteService {
+     required LatLng destination,
+     VehicleType? vehicleType,
+   }) async {
++    if (!kDebugMode) {
++      return RouteResult.failed(
++        errorMessage: 'The development route simulator is unavailable in this build.',
++        pickup: pickup,
++        destination: destination,
++        providerName: _providerName,
++      );
++    }
++
+     // Basic validation
+     if (pickup.latitude == destination.latitude &&
+         pickup.longitude == destination.longitude) {
+@@ -113,6 +123,7 @@ class JhargramRoadNetworkService implements RouteService {
+       providerName: _providerName,
+       timestamp: DateTime.now(),
+       isFromCache: false,
++      isSimulated: true,
+     );
+   }
+ 
+@@ -131,6 +142,7 @@ class JhargramRoadNetworkService implements RouteService {
+         isSuccess: true,
+         providerName: _providerName,
+         timestamp: DateTime.now(),
++        isSimulated: true,
+       );
+     }
+ 
+@@ -145,6 +157,7 @@ class JhargramRoadNetworkService implements RouteService {
+         isSuccess: true,
+         providerName: _providerName,
+         timestamp: DateTime.now(),
++        isSimulated: true,
+       );
+     }
+ 
+@@ -159,6 +172,7 @@ class JhargramRoadNetworkService implements RouteService {
+         isSuccess: true,
+         providerName: _providerName,
+         timestamp: DateTime.now(),
++        isSimulated: true,
+       );
+     }
+ 
+@@ -173,6 +187,7 @@ class JhargramRoadNetworkService implements RouteService {
+         isSuccess: true,
+         providerName: _providerName,
+         timestamp: DateTime.now(),
++        isSimulated: true,
+       );
+     }
+ 
+diff --git a/E-go/lib/features/routing/data/services/osrm_route_service.dart b/E-go/lib/features/routing/data/services/osrm_route_service.dart
+index f28bba7..6cc02bd 100644
+--- a/E-go/lib/features/routing/data/services/osrm_route_service.dart
++++ b/E-go/lib/features/routing/data/services/osrm_route_service.dart
+@@ -1,5 +1,6 @@
+ import 'dart:async';
+ import 'dart:convert';
++import 'package:flutter/foundation.dart';
+ import 'package:http/http.dart' as http;
+ import 'package:flutter_map/flutter_map.dart';
+ import 'package:latlong2/latlong.dart';
+@@ -7,21 +8,39 @@ import 'package:e_go/core/mock_pricing.dart';
+ import '../../domain/models/route_result.dart';
+ import '../../domain/services/route_service.dart';
+ 
+-/// OSRM-based routing service for live road routing.
+-/// Cross-platform: fully compatible with Android, iOS, and Flutter Web.
++/// Development OSRM adapter. The public OSRM demo uses car routing and has no
++/// production SLA, so this adapter must not run in profile or release builds.
+ class OsrmRouteService implements RouteService {
+   OsrmRouteService({
+-    this.baseUrl = 'https://router.project-osrm.org',
++    this.baseUrl = _configuredBaseUrl,
+     this.timeout = const Duration(seconds: 4),
+     http.Client? client,
+   }) : _client = client ?? http.Client(),
+-       _ownsClient = client == null;
++       _ownsClient = client == null {
++    if (!kDebugMode) {
++      throw StateError(
++        'OSRM demo routing is development-only. Configure the Go routing API for production.',
++      );
++    }
++  }
++
++  static const _configuredBaseUrl = String.fromEnvironment(
++    'EGO_OSRM_BASE_URL',
++    defaultValue: 'https://router.project-osrm.org',
++  );
++  static const _configVersion = String.fromEnvironment(
++    'EGO_ROUTING_CONFIG_VERSION',
++    defaultValue: '1',
++  );
+ 
+   final String baseUrl;
+   final Duration timeout;
+   final http.Client _client;
+   final bool _ownsClient;
+ 
++  @override
++  String get cacheIdentity => 'osrm:$baseUrl:$_configVersion';
++
+   /// Closes the HTTP client if it was created internally.
+   void dispose() {
+     if (_ownsClient) {
+@@ -44,12 +63,12 @@ class OsrmRouteService implements RouteService {
+     );
+ 
+     try {
+-      final response = await _client.get(
+-        url,
+-        headers: {
+-          'User-Agent': 'E-GO-Urban-Mobility/1.0 (Customer App)',
+-        },
+-      ).timeout(timeout);
++      final response = await _client
++          .get(
++            url,
++            headers: {'User-Agent': 'E-GO-Urban-Mobility/1.0 (Customer App)'},
++          )
++          .timeout(timeout);
+ 
+       if (response.statusCode != 200) {
+         throw http.ClientException(
+@@ -73,10 +92,7 @@ class OsrmRouteService implements RouteService {
+ 
+       final points = coordinates.map<LatLng>((coord) {
+         final pair = coord as List;
+-        return LatLng(
+-          (pair[1] as num).toDouble(),
+-          (pair[0] as num).toDouble(),
+-        );
++        return LatLng((pair[1] as num).toDouble(), (pair[0] as num).toDouble());
+       }).toList();
+ 
+       if (points.isEmpty) {
+diff --git a/E-go/lib/features/routing/domain/models/route_result.dart b/E-go/lib/features/routing/domain/models/route_result.dart
+index b4bf25d..3377571 100644
+--- a/E-go/lib/features/routing/domain/models/route_result.dart
++++ b/E-go/lib/features/routing/domain/models/route_result.dart
+@@ -15,6 +15,7 @@ class RouteResult {
+     required this.providerName,
+     required this.timestamp,
+     this.isFromCache = false,
++    this.isSimulated = false,
+   });
+ 
+   /// Factory for a failed or unavailable route calculation.
+@@ -23,6 +24,7 @@ class RouteResult {
+     required LatLng pickup,
+     required LatLng destination,
+     String providerName = 'Unavailable',
++    bool isSimulated = false,
+   }) {
+     return RouteResult(
+       geometry: [pickup, destination],
+@@ -34,6 +36,7 @@ class RouteResult {
+       providerName: providerName,
+       timestamp: DateTime.now(),
+       isFromCache: false,
++      isSimulated: isSimulated,
+     );
+   }
+ 
+@@ -77,6 +80,9 @@ class RouteResult {
+   /// Whether this result was served from an in-memory cache.
+   final bool isFromCache;
+ 
++  /// True when route geometry or measurements came from a development simulator.
++  final bool isSimulated;
++
+   /// Distance in kilometers.
+   double get distanceKm => distanceMeters / 1000.0;
+ 
+diff --git a/E-go/lib/features/routing/domain/services/route_service.dart b/E-go/lib/features/routing/domain/services/route_service.dart
+index f2bdf1b..b07f0d9 100644
+--- a/E-go/lib/features/routing/domain/services/route_service.dart
++++ b/E-go/lib/features/routing/domain/services/route_service.dart
+@@ -4,6 +4,9 @@ import '../models/route_result.dart';
+ 
+ /// Contract for calculating road-following routes.
+ abstract class RouteService {
++  /// Stable provider/config identity used to isolate cached routes.
++  String get cacheIdentity => runtimeType.toString();
++
+   /// Computes a road-following route from [pickup] to [destination].
+   ///
+   /// Optionally considers [vehicleType] if the provider supports vehicle-specific
+diff --git a/E-go/pubspec.lock b/E-go/pubspec.lock
+index 74be3d5..1550e5d 100644
+--- a/E-go/pubspec.lock
++++ b/E-go/pubspec.lock
+@@ -1,6 +1,14 @@
+ # Generated by pub
+ # See https://dart.dev/tools/pub/glossary#lockfile
+ packages:
++  args:
++    dependency: transitive
++    description:
++      name: args
++      sha256: d0481093c50b1da8910eb0bb301626d4d8eb7284aa739614d2b394ee09e3ea04
++      url: "https://pub.dev"
++    source: hosted
++    version: "2.7.0"
+   async:
+     dependency: transitive
+     description:
+@@ -41,6 +49,14 @@ packages:
+       url: "https://pub.dev"
+     source: hosted
+     version: "1.19.1"
++  crypto:
++    dependency: transitive
++    description:
++      name: crypto
++      sha256: e3626ae6270383c9e3a549f34c9e4cd26c09ae6a9adaab2bf4737a00340efdc4
++      url: "https://pub.dev"
++    source: hosted
++    version: "3.0.8"
+   dart_earcut:
+     dependency: transitive
+     description:
+@@ -49,6 +65,14 @@ packages:
+       url: "https://pub.dev"
+     source: hosted
+     version: "1.2.0"
++  dbus:
++    dependency: transitive
++    description:
++      name: dbus
++      sha256: a48d5da28e89bd02196e80d81ed8d7954923d00a0f4a68cc20b575038f023383
++      url: "https://pub.dev"
++    source: hosted
++    version: "0.7.15"
+   fake_async:
+     dependency: transitive
+     description:
+@@ -65,6 +89,14 @@ packages:
+       url: "https://pub.dev"
+     source: hosted
+     version: "2.2.0"
++  ffi_leak_tracker:
++    dependency: transitive
++    description:
++      name: ffi_leak_tracker
++      sha256: "4093d4ef9ca06ffe2786e73bfb25e22aa92112b9bb4ec941f11e3e6b61489a97"
++      url: "https://pub.dev"
++    source: hosted
++    version: "0.1.2"
+   file:
+     dependency: transitive
+     description:
+@@ -73,6 +105,14 @@ packages:
+       url: "https://pub.dev"
+     source: hosted
+     version: "7.0.1"
++  fixnum:
++    dependency: transitive
++    description:
++      name: fixnum
++      sha256: b6dc7065e46c974bc7c5f143080a6764ec7a4be6da1285ececdc37be96de53be
++      url: "https://pub.dev"
++    source: hosted
++    version: "1.1.1"
+   flutter:
+     dependency: "direct main"
+     description: flutter
+@@ -104,6 +144,78 @@ packages:
+     description: flutter
+     source: sdk
+     version: "0.0.0"
++  geoclue:
++    dependency: transitive
++    description:
++      name: geoclue
++      sha256: c2a998c77474fc57aa00c6baa2928e58f4b267649057a1c76738656e9dbd2a7f
++      url: "https://pub.dev"
++    source: hosted
++    version: "0.1.1"
++  geolocator:
++    dependency: "direct main"
++    description:
++      name: geolocator
++      sha256: "2b3bc0f7320d5a5fa02f8209ffcf1aaa7c2cabb7b2bedbc0cfeb5ff2778b8b09"
++      url: "https://pub.dev"
++    source: hosted
++    version: "14.1.2"
++  geolocator_android:
++    dependency: transitive
++    description:
++      name: geolocator_android
++      sha256: e67583809a1fab5f4a2255902978e2bc095ace9451fde0d9624e54facd0a5c22
++      url: "https://pub.dev"
++    source: hosted
++    version: "5.2.1"
++  geolocator_apple:
++    dependency: transitive
++    description:
++      name: geolocator_apple
++      sha256: a1e177f3081089724f2095856aeb96eb8d7d1c59e425aed8dd4de7aa2c11ab66
++      url: "https://pub.dev"
++    source: hosted
++    version: "2.4.3"
++  geolocator_linux:
++    dependency: transitive
++    description:
++      name: geolocator_linux
++      sha256: "3da7420f11c3496511a5bd3c18fd67b88e5659f12e46b7ce00a788f6996e850a"
++      url: "https://pub.dev"
++    source: hosted
++    version: "0.2.6"
++  geolocator_platform_interface:
++    dependency: transitive
++    description:
++      name: geolocator_platform_interface
++      sha256: e012af6b7e2674e7500237ab11e44ac9119e87fd0105e7bb55cde1750e8e5d80
++      url: "https://pub.dev"
++    source: hosted
++    version: "4.4.1"
++  geolocator_web:
++    dependency: transitive
++    description:
++      name: geolocator_web
++      sha256: "19e485a0f8d6a88abcf9c53cba3a4105e14b7435ed8ac1c108c067b938fe8429"
++      url: "https://pub.dev"
++    source: hosted
++    version: "4.1.4"
++  geolocator_windows:
++    dependency: transitive
++    description:
++      name: geolocator_windows
++      sha256: "175435404d20278ffd220de83c2ca293b73db95eafbdc8131fe8609be1421eb6"
++      url: "https://pub.dev"
++    source: hosted
++    version: "0.2.5"
++  gsettings:
++    dependency: transitive
++    description:
++      name: gsettings
++      sha256: "1b0ce661f5436d2db1e51f3c4295a49849f03d304003a7ba177d01e3a858249c"
++      url: "https://pub.dev"
++    source: hosted
++    version: "0.2.8"
+   http:
+     dependency: "direct main"
+     description:
+@@ -224,6 +336,22 @@ packages:
+       url: "https://pub.dev"
+     source: hosted
+     version: "1.0.0"
++  package_info_plus:
++    dependency: transitive
++    description:
++      name: package_info_plus
++      sha256: "73ef2cd5c11a7548f9b7f6fc2a4f6113de2e64aa2a70de63feede95548822908"
++      url: "https://pub.dev"
++    source: hosted
++    version: "10.2.2"
++  package_info_plus_platform_interface:
++    dependency: transitive
++    description:
++      name: package_info_plus_platform_interface
++      sha256: db762cb2f4f25ee60fb6359773861b0f199e00b90d237bd85a76a1e806b46ef4
++      url: "https://pub.dev"
++    source: hosted
++    version: "4.1.0"
+   path:
+     dependency: transitive
+     description:
+@@ -256,6 +384,14 @@ packages:
+       url: "https://pub.dev"
+     source: hosted
+     version: "2.3.0"
++  petitparser:
++    dependency: transitive
++    description:
++      name: petitparser
++      sha256: "91bd59303e9f769f108f8df05e371341b15d59e995e6806aefab827b58336675"
++      url: "https://pub.dev"
++    source: hosted
++    version: "7.0.2"
+   platform:
+     dependency: transitive
+     description:
+@@ -421,6 +557,14 @@ packages:
+       url: "https://pub.dev"
+     source: hosted
+     version: "0.3.1"
++  uuid:
++    dependency: transitive
++    description:
++      name: uuid
++      sha256: "9b129329f58692f6e6578329498a8fe9fbe98f090beb764ffbb8ee2eadd01dcd"
++      url: "https://pub.dev"
++    source: hosted
++    version: "4.6.0"
+   vector_math:
+     dependency: transitive
+     description:
+@@ -445,6 +589,14 @@ packages:
+       url: "https://pub.dev"
+     source: hosted
+     version: "1.1.1"
++  win32:
++    dependency: transitive
++    description:
++      name: win32
++      sha256: a0b93865d5644f11cf6a8c3f6db909f1ec168958b5805f6cc684adea957cd63d
++      url: "https://pub.dev"
++    source: hosted
++    version: "6.4.0"
+   wkt_parser:
+     dependency: transitive
+     description:
+@@ -461,6 +613,14 @@ packages:
+       url: "https://pub.dev"
+     source: hosted
+     version: "1.1.0"
++  xml:
++    dependency: transitive
++    description:
++      name: xml
++      sha256: "67f0aff7be013d107995e9b75bf4e7f2c3ef2dfdb2c8e68024bba0a7fd5756a4"
++      url: "https://pub.dev"
++    source: hosted
++    version: "7.0.1"
+ sdks:
+   dart: ">=3.11.4 <4.0.0"
+   flutter: ">=3.41.0"
+diff --git a/E-go/pubspec.yaml b/E-go/pubspec.yaml
+index 51820e2..cc3c4bd 100644
+--- a/E-go/pubspec.yaml
++++ b/E-go/pubspec.yaml
+@@ -10,6 +10,7 @@ dependencies:
+   flutter:
+     sdk: flutter
+   flutter_map: ^7.0.0
++  geolocator: ^14.1.2
+   http: ^1.6.0
+   latlong2: ^0.9.1
+   provider: ^6.1.5+1
+diff --git a/E-go/test/unit/repositories_test.dart b/E-go/test/unit/repositories_test.dart
+index 5012a5b..6f0f4f5 100644
+--- a/E-go/test/unit/repositories_test.dart
++++ b/E-go/test/unit/repositories_test.dart
+@@ -36,6 +36,15 @@ void main() {
+       expect(searchEmpty, isEmpty);
+     });
+ 
++    test(
++      'Location repository exposes reverse-geocoding fallback without inventing a place',
++      () async {
++        final repo = LocationRepository();
++        final result = await repo.reverseGeocode(const LatLng(22.45, 86.90));
++        expect(result, isNull);
++      },
++    );
++
+     test(
+       'Vehicle repository returns Bike and Toto options with valid pricing',
+       () async {
+diff --git a/E-go/test/unit/routing_service_test.dart b/E-go/test/unit/routing_service_test.dart
+index 3d17c12..b3fbac3 100644
+--- a/E-go/test/unit/routing_service_test.dart
++++ b/E-go/test/unit/routing_service_test.dart
+@@ -26,10 +26,10 @@ class _MockHttpClient extends http.BaseClient {
+ }
+ 
+ void main() {
+-  group('Jhargram Road Network Routing Engine', () {
++  group('Jhargram Development Route Simulator', () {
+     const roadService = JhargramRoadNetworkService();
+ 
+-    test('Jhargram Bazar to Jhargram Palace follows real road network (~3.2 km, 12-15 min)', () async {
++    test('Jhargram Bazar to Palace returns explicitly simulated route data', () async {
+       const pickup = LatLng(22.4701, 86.9152);
+       const destination = LatLng(22.4480, 86.8950);
+ 
+@@ -40,8 +40,9 @@ void main() {
+       );
+ 
+       expect(result.isSuccess, isTrue);
++      expect(result.isSimulated, isTrue);
+       expect(result.geometry.length, greaterThanOrEqualTo(10));
+-      // Real road geometry: not a straight line (more than 2 points)
++      // The development fixture follows a multi-point corridor.
+       expect(result.geometry.first, pickup);
+       expect(result.geometry.last, destination);
+ 
+@@ -58,7 +59,7 @@ void main() {
+       expect(result.bounds.contains(destination), isTrue);
+     });
+ 
+-    test('Jhargram Station to Bazar follows station road corridor (~2.4 km)', () async {
++    test('Jhargram Station to Bazar returns simulated corridor data', () async {
+       const pickup = LatLng(22.4529, 86.9003);
+       const destination = LatLng(22.4701, 86.9152);
+ 
+@@ -74,7 +75,7 @@ void main() {
+       expect(result.formattedDistance, '2.4 km');
+     });
+ 
+-    test('Jhargram Station to Palace follows palace road corridor (~1.1 km)', () async {
++    test('Jhargram Station to Palace returns simulated corridor data', () async {
+       const pickup = LatLng(22.4529, 86.9003);
+       const destination = LatLng(22.4480, 86.8950);
+ 
+@@ -120,6 +121,7 @@ void main() {
+         vehicleType: VehicleType.toto,
+       );
+       expect(first.isSuccess, isTrue);
++      expect(first.isSimulated, isTrue);
+       expect(first.isFromCache, isFalse);
+ 
+       final second = await compositeService.calculateRoute(
+@@ -129,6 +131,7 @@ void main() {
+       );
+       expect(second.isSuccess, isTrue);
+       expect(second.isFromCache, isTrue);
++      expect(second.isSimulated, isTrue);
+       expect(second.distanceMeters, first.distanceMeters);
+       expect(second.durationSeconds, first.durationSeconds);
+       expect(second.geometry.length, first.geometry.length);
+@@ -152,6 +155,27 @@ void main() {
+       expect(results[1].isSuccess, isTrue);
+       expect(results[0].distanceMeters, results[1].distanceMeters);
+     });
++
++    test('does not substitute the development route when fallback is disabled', () async {
++      final client = _MockHttpClient((request) async =>
++          http.Response('Unavailable', 503));
++      final primary = OsrmRouteService(client: client);
++      final service = CompositeRouteService(
++        primaryService: primary,
++        allowSyntheticFallback: false,
++      );
++
++      final result = await service.calculateRoute(
++        pickup: const LatLng(22.4529, 86.9003),
++        destination: const LatLng(22.4701, 86.9152),
++        vehicleType: VehicleType.toto,
++      );
++
++      expect(result.isSuccess, isFalse);
++      expect(result.providerName, 'Live route service');
++      expect(result.errorMessage, contains('unavailable'));
++      primary.dispose();
++    });
+   });
+ 
+   group('OSRM Cross-Platform Route Service', () {
+diff --git a/E-go/test/widget/create_account_screen_test.dart b/E-go/test/widget/create_account_screen_test.dart
+index f53ed57..2c9d40c 100644
+--- a/E-go/test/widget/create_account_screen_test.dart
++++ b/E-go/test/widget/create_account_screen_test.dart
+@@ -63,6 +63,27 @@ void main() {
+   });
+ 
+   group('E-GO Create Account / Registration Screen Tests', () {
++    testWidgets('focused registration input uses a border without a halo', (
++      tester,
++    ) async {
++      await tester.pumpWidget(_buildRegisterApp());
++      final nameField = find.descendant(
++        of: find.byKey(const Key('register_name_field')),
++        matching: find.byType(TextField),
++      );
++      await tester.tap(nameField);
++      await tester.pumpAndSettle();
++
++      final fieldBox = find
++          .ancestor(of: nameField, matching: find.byType(AnimatedContainer))
++          .first;
++      final decoration =
++          tester.widget<AnimatedContainer>(fieldBox).decoration!
++              as BoxDecoration;
++      expect(decoration.boxShadow, isNull);
++      expect(decoration.border!.top.color, EGoColors.brandNavy);
++    });
++
+     testWidgets(
+       '1. Verifies header, heading, supporting text and all 4 fields in exact order',
+       (tester) async {
+diff --git a/E-go/test/widget/home_screen_test.dart b/E-go/test/widget/home_screen_test.dart
+index 81f3999..54f89d9 100644
+--- a/E-go/test/widget/home_screen_test.dart
++++ b/E-go/test/widget/home_screen_test.dart
+@@ -92,6 +92,44 @@ void main() {
+     expect(find.byType(HomeCurrentLocationMarker), findsNothing);
+   });
+ 
++  testWidgets('popular destination cards fit common mobile viewport sizes', (
++    tester,
++  ) async {
++    const sizes = [
++      Size(320, 568),
++      Size(360, 800),
++      Size(375, 812),
++      Size(393, 852),
++      Size(412, 915),
++      Size(430, 932),
++    ];
++    final appState = AppState();
++
++    for (final size in sizes) {
++      tester.view.physicalSize = size;
++      tester.view.devicePixelRatio = 1;
++      await tester.pumpWidget(
++        ChangeNotifierProvider<AppState>.value(
++          value: appState,
++          child: MaterialApp(
++            theme: EGoTheme.light,
++            home: EGoHomeScreen(tileProvider: TestTileProvider()),
++          ),
++        ),
++      );
++      await tester.pumpAndSettle();
++
++      expect(find.byType(PopularDestinationCard), findsNWidgets(4));
++      expect(find.byType(Image), findsNWidgets(4));
++      expect(tester.takeException(), isNull, reason: 'Viewport $size');
++    }
++
++    addTearDown(() {
++      tester.view.resetPhysicalSize();
++      tester.view.resetDevicePixelRatio();
++    });
++  });
++
+   testWidgets('each popular destination updates booking state correctly', (
+     tester,
+   ) async {
+@@ -118,6 +156,7 @@ void main() {
+     await tester.pumpAndSettle();
+ 
+     // Verify tap on Jhargram Palace
++    await tester.ensureVisible(find.text('Jhargram Palace'));
+     await tester.tap(find.text('Jhargram Palace'));
+     await tester.pumpAndSettle();
+ 
+diff --git a/E-go/test/widget/map_location_picker_test.dart b/E-go/test/widget/map_location_picker_test.dart
+index ecc0bb1..5276909 100644
+--- a/E-go/test/widget/map_location_picker_test.dart
++++ b/E-go/test/widget/map_location_picker_test.dart
+@@ -6,6 +6,7 @@ import 'package:shared_preferences/shared_preferences.dart';
+ 
+ import 'package:e_go/app/app_state.dart';
+ import 'package:e_go/app/theme/theme.dart';
++import 'package:e_go/features/location/data/current_location_service.dart';
+ import 'package:e_go/features/location/domain/location_model.dart';
+ import 'package:e_go/features/location/presentation/location_selection_target.dart';
+ import 'package:e_go/features/location/presentation/map_location_picker_screen.dart';
+@@ -115,7 +116,9 @@ void main() {
+   testWidgets('unavailable current location shows an honest error', (
+     tester,
+   ) async {
+-    final state = AppState();
++    final state = AppState(
++      currentLocationService: const UnavailableCurrentLocationService(),
++    );
+     await openPicker(tester, state, target: LocationSelectionTarget.pickup);
+ 
+     await tester.tap(find.byTooltip('Use current location'));
+diff --git a/E-go/test/widget/phone_login_screen_test.dart b/E-go/test/widget/phone_login_screen_test.dart
+index 69cdf43..96497dc 100644
+--- a/E-go/test/widget/phone_login_screen_test.dart
++++ b/E-go/test/widget/phone_login_screen_test.dart
+@@ -63,6 +63,24 @@ void main() {
+   });
+ 
+   group('E-GO Phone Number Login Screen with Password Tests', () {
++    testWidgets('focused phone input uses a border without a halo', (
++      tester,
++    ) async {
++      await tester.pumpWidget(_buildTestApp());
++      final phoneField = find.byKey(const Key('login_phone_input'));
++      await tester.tap(phoneField);
++      await tester.pumpAndSettle();
++
++      final fieldBox = find
++          .ancestor(of: phoneField, matching: find.byType(AnimatedContainer))
++          .first;
++      final decoration =
++          tester.widget<AnimatedContainer>(fieldBox).decoration!
++              as BoxDecoration;
++      expect(decoration.boxShadow, isNull);
++      expect(decoration.border!.top.color, PhoneLoginConstants.primaryBlack);
++    });
++
+     testWidgets(
+       '1. Verifies all mandatory visual and brand elements are present',
+       (tester) async {
+diff --git a/E-go/test/widget/place_order_screen_test.dart b/E-go/test/widget/place_order_screen_test.dart
+index 9212d44..0fed92c 100644
+--- a/E-go/test/widget/place_order_screen_test.dart
++++ b/E-go/test/widget/place_order_screen_test.dart
+@@ -167,6 +167,10 @@ void main() {
+     expect(find.byType(VehicleOptionCard), findsNWidgets(2));
+     expect(find.text('E-Rickshaw'), findsOneWidget);
+     expect(find.text('Bike'), findsOneWidget);
++    expect(
++      find.text('Demo mode: Deterministic road routing and preview fares.'),
++      findsNothing,
++    );
+     expect(
+       find.descendant(
+         of: find.byType(VehicleOptionCard),
+diff --git a/E-go/test/widget/review_your_ride_screenshot_test.dart b/E-go/test/widget/review_your_ride_screenshot_test.dart
+index b00e483..7c050cb 100644
+--- a/E-go/test/widget/review_your_ride_screenshot_test.dart
++++ b/E-go/test/widget/review_your_ride_screenshot_test.dart
+@@ -69,6 +69,7 @@ Future<void> _loadFonts() async {
+     'assets/fonts/manrope-bold.ttf',
+     'assets/fonts/manrope-extrabold.ttf',
+   ]);
++  await _loadMaterialIcons();
+ }
+ 
+ Future<void> _loadFontFamily(String family, List<String> assets) async {
+@@ -82,6 +83,39 @@ Future<void> _loadFontFamily(String family, List<String> assets) async {
+   await loader.load();
+ }
+ 
++Future<void> _loadMaterialIcons() async {
++  final candidates = <String>[
++    if (Platform.environment['FLUTTER_ROOT'] case final root?)
++      '$root/bin/cache/artifacts/material_fonts/materialicons-regular.otf',
++    _materialFontNearExecutable(),
++  ];
++
++  for (final candidate in candidates) {
++    final file = File(candidate);
++    if (!file.existsSync()) continue;
++    final loader = FontLoader('MaterialIcons');
++    final bytes = await file.readAsBytes();
++    loader.addFont(Future.value(ByteData.view(bytes.buffer)));
++    await loader.load();
++    return;
++  }
++}
++
++String _materialFontNearExecutable() {
++  var directory = File(Platform.resolvedExecutable).parent;
++  for (var i = 0; i < 7; i++) {
++    final candidate = File(
++      '${directory.path}${Platform.pathSeparator}bin'
++      '${Platform.pathSeparator}cache${Platform.pathSeparator}artifacts'
++      '${Platform.pathSeparator}material_fonts'
++      '${Platform.pathSeparator}materialicons-regular.otf',
++    );
++    if (candidate.existsSync()) return candidate.path;
++    directory = directory.parent;
++  }
++  return '';
++}
++
+ void main() {
+   TestWidgetsFlutterBinding.ensureInitialized();
+ 
+diff --git a/backend/README.md b/backend/README.md
+index 59e7909..66a9ccb 100644
+--- a/backend/README.md
++++ b/backend/README.md
+@@ -1,6 +1,6 @@
+ # E-GO backend foundation
+ 
+-Stage 0 establishes a standalone Go HTTP API alongside Supabase Auth, PostgreSQL, PostGIS, and Realtime. The Go service verifies Supabase access tokens, manages a least-privilege pgx pool, exposes liveness/readiness endpoints, and provides database migration, RLS, SQLC, and API contract foundations. Business workflows remain unimplemented.
++The Go HTTP API runs alongside Supabase Auth, PostgreSQL, PostGIS, and Realtime. It verifies Supabase access tokens, manages a least-privilege pgx pool, exposes liveness/readiness endpoints, and implements authenticated self-profile reads and updates through transaction-local RLS. Ride, dispatch, fare, and tracking workflows remain unimplemented.
+ 
+ ## Layout
+ 
+@@ -8,7 +8,7 @@ Stage 0 establishes a standalone Go HTTP API alongside Supabase Auth, PostgreSQL
+ - `cmd/api/`: API process entry point.
+ - `internal/`: configuration, HTTP middleware/server, Supabase JWT verification, pgx, responses, and validation.
+ - `sql/queries/`, `sqlc.yaml`, `generated/db/`: SQLC source and generated pgx types.
+-- `api/openapi.yaml`: implemented health/readiness contract.
++- `api/openapi.yaml`: implemented health/readiness and self-profile contracts.
+ - `tests/`: Go and Supabase pgTAP tests.
+ - `docs/`: architecture, schema, API, security, local setup, and implementation report.
+ 
+diff --git a/backend/api/openapi.yaml b/backend/api/openapi.yaml
+index f24196d..8252991 100644
+--- a/backend/api/openapi.yaml
++++ b/backend/api/openapi.yaml
+@@ -2,8 +2,8 @@ openapi: 3.1.0
+ info:
+   title: E-GO API
+   version: 1.0.0
+-  description: Stage 0 foundation endpoints only; business endpoints are documented separately as planned contracts.
+-  x-e-go-stage: "0"
++  description: Go API foundation with authenticated self-profile endpoints; remaining business endpoints are still planned contracts.
++  x-e-go-stage: "1-partial"
+   x-e-go-planned-api-groups:
+     - /auth
+     - /profiles
+@@ -50,8 +50,132 @@ paths:
+             application/json:
+               schema:
+                 $ref: "#/components/schemas/Error"
++  /v1/me:
++    get:
++      summary: Read the authenticated user's profile
++      operationId: getMyProfile
++      x-e-go-status: IMPLEMENTED
++      security:
++        - bearerAuth: []
++      responses:
++        "200":
++          description: The authenticated user's profile and passenger preferences.
++          content:
++            application/json:
++              schema:
++                $ref: "#/components/schemas/MeResponse"
++        "401":
++          description: Missing or invalid access token.
++          content:
++            application/json:
++              schema:
++                $ref: "#/components/schemas/Error"
++        "404":
++          description: The authenticated profile does not exist.
++          content:
++            application/json:
++              schema:
++                $ref: "#/components/schemas/Error"
++        "500":
++          description: The profile could not be loaded.
++          content:
++            application/json:
++              schema:
++                $ref: "#/components/schemas/Error"
++    put:
++      summary: Update allowed fields on the authenticated user's profile
++      operationId: updateMyProfile
++      x-e-go-status: IMPLEMENTED
++      security:
++        - bearerAuth: []
++      requestBody:
++        required: true
++        content:
++          application/json:
++            schema:
++              $ref: "#/components/schemas/UpdateProfileRequest"
++      responses:
++        "200":
++          description: The updated profile.
++          content:
++            application/json:
++              schema:
++                type: object
++                required: [user]
++                properties:
++                  user:
++                    $ref: "#/components/schemas/UserProfile"
++        "400":
++          description: Invalid or unsupported profile fields.
++          content:
++            application/json:
++              schema:
++                $ref: "#/components/schemas/Error"
++        "401":
++          description: Missing or invalid access token.
++          content:
++            application/json:
++              schema:
++                $ref: "#/components/schemas/Error"
++        "404":
++          description: The authenticated profile does not exist.
++          content:
++            application/json:
++              schema:
++                $ref: "#/components/schemas/Error"
++        "500":
++          description: The profile could not be updated.
++          content:
++            application/json:
++              schema:
++                $ref: "#/components/schemas/Error"
+ components:
++  securitySchemes:
++    bearerAuth:
++      type: http
++      scheme: bearer
++      bearerFormat: JWT
+   schemas:
++    UserProfile:
++      type: object
++      required: [id, role, locale]
++      properties:
++        id:
++          type: string
++          format: uuid
++        role:
++          type: string
++          enum: [passenger, driver, admin]
++        display_name:
++          type: [string, "null"]
++          maxLength: 100
++        locale:
++          type: string
++          enum: [bn, en]
++    MeResponse:
++      type: object
++      required: [user, saved_places, notify_contacts]
++      properties:
++        user:
++          $ref: "#/components/schemas/UserProfile"
++        saved_places:
++          type: array
++          items: {}
++        notify_contacts:
++          type: array
++          items: {}
++    UpdateProfileRequest:
++      type: object
++      minProperties: 1
++      additionalProperties: false
++      properties:
++        display_name:
++          type: string
++          minLength: 1
++          maxLength: 100
++        locale:
++          type: string
++          enum: [bn, en]
+     Health:
+       type: object
+       required: [status]
+diff --git a/backend/cmd/api/main.go b/backend/cmd/api/main.go
+index 5077620..0c04be0 100644
+--- a/backend/cmd/api/main.go
++++ b/backend/cmd/api/main.go
+@@ -11,6 +11,7 @@ import (
+ 	"time"
+ 
+ 	"github.com/ego/e-go/backend/internal/config"
++	"github.com/ego/e-go/backend/internal/modules/profile"
+ 	"github.com/ego/e-go/backend/internal/platform/database"
+ 	"github.com/ego/e-go/backend/internal/platform/supabase"
+ 	"github.com/ego/e-go/backend/internal/server"
+@@ -47,7 +48,7 @@ func run() error {
+ 	}
+ 	defer verifier.Close()
+ 
+-	handler := server.NewRouter(cfg, pool, logger)
++	handler := server.NewRouter(cfg, pool, verifier, profile.NewHandler(pool), logger)
+ 	apiServer := &http.Server{
+ 		Addr:              ":" + cfg.Port,
+ 		Handler:           handler,
+diff --git a/backend/docs/API_CONTRACTS.md b/backend/docs/API_CONTRACTS.md
+index 112320f..d4b74a5 100644
+--- a/backend/docs/API_CONTRACTS.md
++++ b/backend/docs/API_CONTRACTS.md
+@@ -1,6 +1,6 @@
+ # API contracts (v1)
+ 
+-The Go API currently implements only `GET /health` and `GET /ready` (also specified in `api/openapi.yaml`). No business endpoint, RPC, webhook, or Realtime publication is implemented in Stage 0. Planned contracts follow `../toto-go-blueprint/13-API-CONTRACTS.md` plus its v2 additions; ride states follow normative `20-STATE-MACHINE.md`. Go request decoding rejects unknown fields and trailing JSON values.
++The Go API implements `GET /health`, `GET /ready`, and authenticated `GET/PUT /v1/me` (also specified in `api/openapi.yaml`). Other business endpoints, RPCs, webhooks, and Realtime publication remain unimplemented. Planned contracts follow `../toto-go-blueprint/13-API-CONTRACTS.md` plus its v2 additions; ride states follow normative `20-STATE-MACHINE.md`. Go request decoding rejects unknown fields and trailing JSON values.
+ 
+ Global rules: Supabase JWT bearer authentication; actor identity comes from the verified JWT, never a caller-supplied user ID. Error envelope is `{error:{code,message,details?}}`. Mutations use `X-Idempotency-Key`; trip mutations also use `If-Match` revision. State mutation and outbox/event writes must be atomic. Validation failure does not mutate state.
+ 
+@@ -8,14 +8,14 @@ Global rules: Supabase JWT bearer authentication; actor identity comes from the
+ |---|---|---|---|---|
+ | Liveness | `GET /health` | None | none → `{status:"ok"}` | IMPLEMENTED |
+ | Readiness | `GET /ready` | None | none → `{status:"ready"}` or safe 503 | IMPLEMENTED |
++| Read profile | `GET /v1/me` | Authenticated passenger/driver | none → own user, saved places, and notification contacts | Verified JWT subject and RLS transaction context | IMPLEMENTED |
++| Update profile | `PUT /v1/me` | Authenticated passenger/driver | `{display_name?, locale?}` → updated user | Unknown fields rejected; only `display_name` and `locale` are writable; locale limited to `bn`/`en` | IMPLEMENTED |
+ 
+ | Operation | Method | Auth / role | Request → response | Validation, authorization, idempotency | Status |
+ |---|---|---|---|---|---|
+ | Request OTP | `POST /auth/otp/request` | Public, rate-limited | `{phone}` → `{cooldown_seconds}` | E.164; invalid/unsupported phone, 429 limit; no request-key requirement | CONTRACT_ONLY |
+ | Verify OTP | `POST /auth/otp/verify` | Public, rate-limited | `{phone, code}` → access/refresh token + profile | 6 digits; ≤3 attempts/request, lockout after limit; replay policy per Auth provider | CONTRACT_ONLY |
+ | Refresh session | `POST /auth/refresh` | Valid refresh token | `{refresh_token}` → rotated access/refresh token | invalid/expired token; provider rotation policy | CONTRACT_ONLY |
+-| Read profile | `GET /me` | Authenticated passenger/driver | none → own user/profile/saved places/contacts | JWT identity only; no caller-supplied profile id | CONTRACT_ONLY |
+-| Update profile | `PUT /me` | Authenticated passenger/driver | allowed profile fields → updated own profile | role/admin fields rejected; body schema + own-row authorization | CONTRACT_ONLY |
+ | Read config | `GET /app-config` | Authenticated | none → typed config + ETag | 304 on matching ETag; read-only | CONTRACT_ONLY |
+ | Set driver availability | `POST /driver/status` | Approved driver | `{online:boolean}` → current status | approval + fresh heartbeat; unapproved/expired docs; idempotent desired-state write | CONTRACT_ONLY |
+ | Read pending offer | `GET /driver/offers/pending` | Approved driver | none → own offer or null | offer ownership; no passenger address before acceptance | CONTRACT_ONLY |
+diff --git a/backend/internal/server/router.go b/backend/internal/server/router.go
+index 3598616..38d0303 100644
+--- a/backend/internal/server/router.go
++++ b/backend/internal/server/router.go
+@@ -8,6 +8,7 @@ import (
+ 
+ 	"github.com/ego/e-go/backend/internal/config"
+ 	"github.com/ego/e-go/backend/internal/middleware"
++	"github.com/ego/e-go/backend/internal/modules/profile"
+ 	"github.com/ego/e-go/backend/internal/shared/response"
+ 	"github.com/go-chi/chi/v5"
+ )
+@@ -16,7 +17,7 @@ type ReadinessChecker interface {
+ 	Ping(context.Context) error
+ }
+ 
+-func NewRouter(cfg config.Config, readiness ReadinessChecker, logger *slog.Logger) http.Handler {
++func NewRouter(cfg config.Config, readiness ReadinessChecker, verifier middleware.TokenVerifier, profileHandler *profile.Handler, logger *slog.Logger) http.Handler {
+ 	r := chi.NewRouter()
+ 	r.Use(middleware.Recover(logger))
+ 	r.Use(middleware.RequestLog(logger))
+@@ -36,6 +37,11 @@ func NewRouter(cfg config.Config, readiness ReadinessChecker, logger *slog.Logge
+ 		}
+ 		response.JSON(w, http.StatusOK, map[string]string{"status": "ready"})
+ 	})
++	r.Group(func(private chi.Router) {
++		private.Use(middleware.RequireAuth(verifier))
++		private.Get("/v1/me", profileHandler.Get)
++		private.Put("/v1/me", profileHandler.Put)
++	})
+ 	return r
+ }
+ 
+diff --git a/backend/internal/server/router_test.go b/backend/internal/server/router_test.go
+index 667e215..4ef5f07 100644
+--- a/backend/internal/server/router_test.go
++++ b/backend/internal/server/router_test.go
+@@ -11,16 +11,34 @@ import (
+ 	"testing"
+ 
+ 	"github.com/ego/e-go/backend/internal/config"
++	"github.com/ego/e-go/backend/internal/modules/profile"
++	"github.com/ego/e-go/backend/internal/platform/supabase"
++	"github.com/google/uuid"
+ )
+ 
+ type readinessFunc func(context.Context) error
+ 
+ func (f readinessFunc) Ping(ctx context.Context) error { return f(ctx) }
+ 
++type verifierFunc func(context.Context, string) (supabase.Principal, error)
++
++func (f verifierFunc) Verify(ctx context.Context, token string) (supabase.Principal, error) {
++	return f(ctx, token)
++}
++
++func testVerifier() verifierFunc {
++	return func(_ context.Context, token string) (supabase.Principal, error) {
++		if token != "valid" {
++			return supabase.Principal{}, supabase.ErrInvalidToken
++		}
++		return supabase.Principal{Subject: uuid.MustParse("550e8400-e29b-41d4-a716-446655440000")}, nil
++	}
++}
++
+ func TestHealthAndReadiness(t *testing.T) {
+ 	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
+ 	cfg := config.Config{CORSOrigins: []string{"http://localhost:3000"}}
+-	ready := NewRouter(cfg, readinessFunc(func(context.Context) error { return nil }), logger)
++	ready := NewRouter(cfg, readinessFunc(func(context.Context) error { return nil }), testVerifier(), profile.NewHandler(nil), logger)
+ 	for _, path := range []string{"/health", "/ready"} {
+ 		res := httptest.NewRecorder()
+ 		ready.ServeHTTP(res, httptest.NewRequest(http.MethodGet, path, nil))
+@@ -29,7 +47,7 @@ func TestHealthAndReadiness(t *testing.T) {
+ 		}
+ 	}
+ 
+-	notReady := NewRouter(cfg, readinessFunc(func(context.Context) error { return errors.New("database password must not leak") }), logger)
++	notReady := NewRouter(cfg, readinessFunc(func(context.Context) error { return errors.New("database password must not leak") }), testVerifier(), profile.NewHandler(nil), logger)
+ 	res := httptest.NewRecorder()
+ 	notReady.ServeHTTP(res, httptest.NewRequest(http.MethodGet, "/ready", nil))
+ 	if res.Code != http.StatusServiceUnavailable || strings.Contains(res.Body.String(), "database password") {
+@@ -38,7 +56,7 @@ func TestHealthAndReadiness(t *testing.T) {
+ }
+ 
+ func TestCORSDeniesUnknownOriginAndAllowsKnownOrigin(t *testing.T) {
+-	handler := NewRouter(config.Config{CORSOrigins: []string{"https://app.example.invalid"}}, readinessFunc(func(context.Context) error { return nil }), slog.New(slog.NewTextHandler(io.Discard, nil)))
++	handler := NewRouter(config.Config{CORSOrigins: []string{"https://app.example.invalid"}}, readinessFunc(func(context.Context) error { return nil }), testVerifier(), profile.NewHandler(nil), slog.New(slog.NewTextHandler(io.Discard, nil)))
+ 	bad := httptest.NewRequest(http.MethodGet, "/health", nil)
+ 	bad.Header.Set("Origin", "https://attacker.example.invalid")
+ 	badResponse := httptest.NewRecorder()
+@@ -54,3 +72,23 @@ func TestCORSDeniesUnknownOriginAndAllowsKnownOrigin(t *testing.T) {
+ 		t.Fatalf("known origin was not allowed: %d", goodResponse.Code)
+ 	}
+ }
++
++func TestProfileEndpointsRequireVerifiedAuthentication(t *testing.T) {
++	handler := NewRouter(config.Config{}, readinessFunc(func(context.Context) error { return nil }), testVerifier(), profile.NewHandler(nil), slog.New(slog.NewTextHandler(io.Discard, nil)))
++	res := httptest.NewRecorder()
++	handler.ServeHTTP(res, httptest.NewRequest(http.MethodGet, "/v1/me", nil))
++	if res.Code != http.StatusUnauthorized {
++		t.Fatalf("expected unauthenticated profile request to return 401, got %d", res.Code)
++	}
++}
++
++func TestProfileUpdateRejectsPrivilegedFieldsBeforeDatabaseAccess(t *testing.T) {
++	handler := NewRouter(config.Config{}, readinessFunc(func(context.Context) error { return nil }), testVerifier(), profile.NewHandler(nil), slog.New(slog.NewTextHandler(io.Discard, nil)))
++	req := httptest.NewRequest(http.MethodPut, "/v1/me", strings.NewReader(`{"admin_role":"owner"}`))
++	req.Header.Set("Authorization", "Bearer valid")
++	res := httptest.NewRecorder()
++	handler.ServeHTTP(res, req)
++	if res.Code != http.StatusBadRequest {
++		t.Fatalf("expected privileged profile field to be rejected, got %d %s", res.Code, res.Body.String())
++	}
++}

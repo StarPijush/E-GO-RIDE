@@ -27,7 +27,7 @@ class _SavedPlacesScreenState extends State<SavedPlacesScreen> {
         address: 'Ward No. 8, Ghoradhara, Jhargram',
         icon: Icons.home,
         type: SavedPlaceType.home,
-        coordinate: LatLng(22.4580, 86.9080),
+        coordinate: LatLng(22.4565, 86.9960),
       ),
       const SavedPlace(
         id: 'work',
@@ -35,7 +35,7 @@ class _SavedPlacesScreenState extends State<SavedPlacesScreen> {
         address: 'Near District Collectorate, Jhargram',
         icon: Icons.work,
         type: SavedPlaceType.work,
-        coordinate: LatLng(22.4510, 86.8990),
+        coordinate: LatLng(22.4515, 86.9920),
       ),
       const SavedPlace(
         id: 'fav-1',
@@ -43,7 +43,7 @@ class _SavedPlacesScreenState extends State<SavedPlacesScreen> {
         address: 'Palace Road, Old Jhargram',
         icon: Icons.bookmark,
         type: SavedPlaceType.other,
-        coordinate: LatLng(22.4480, 86.8950),
+        coordinate: LatLng(22.4495, 86.9795),
       ),
     ];
   }

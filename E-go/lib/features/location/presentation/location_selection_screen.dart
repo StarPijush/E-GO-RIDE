@@ -118,7 +118,9 @@ class _LocationSelectionScreenState extends State<LocationSelectionScreen> {
       SavedLocation(
         id: result.id,
         label: result.name,
-        subtitle: result.address,
+        subtitle: result.hasUnverifiedCoordinates
+            ? '${result.address} · Coordinates unverified'
+            : result.address,
         coordinate: result.coordinate,
         icon: iconForPlaceType(result.type),
         type: result.type,
@@ -163,8 +165,8 @@ class _LocationSelectionScreenState extends State<LocationSelectionScreen> {
       type: place.type == SavedPlaceType.home
           ? PlaceType.residential
           : (place.type == SavedPlaceType.work
-              ? PlaceType.other
-              : PlaceType.other),
+                ? PlaceType.other
+                : PlaceType.other),
     );
     _setLocation(LocationSelectionTarget.destination, location);
   }
@@ -353,10 +355,7 @@ class _LocationSelectionScreenState extends State<LocationSelectionScreen> {
               if (label.isEmpty) return;
               final address = addressController.text.trim();
 
-              final updated = place.copyWith(
-                label: label,
-                address: address,
-              );
+              final updated = place.copyWith(label: label, address: address);
 
               await _savedPlacesStore.updatePlace(updated);
               if (!dialogCtx.mounted) return;
@@ -479,10 +478,7 @@ class _LocationSelectionScreenState extends State<LocationSelectionScreen> {
           ),
           bottom: PreferredSize(
             preferredSize: const Size.fromHeight(1.0),
-            child: Container(
-              color: const Color(0x0A142B45),
-              height: 1.0,
-            ),
+            child: Container(color: const Color(0x0A142B45), height: 1.0),
           ),
         ),
 
@@ -497,7 +493,12 @@ class _LocationSelectionScreenState extends State<LocationSelectionScreen> {
                   child: ConstrainedBox(
                     constraints: const BoxConstraints(maxWidth: 560.0),
                     child: ListView(
-                      padding: const EdgeInsets.fromLTRB(20.0, 16.0, 20.0, 20.0),
+                      padding: const EdgeInsets.fromLTRB(
+                        20.0,
+                        16.0,
+                        20.0,
+                        20.0,
+                      ),
                       children: [
                         // ── B. Pickup Timing Segmented Selector ──
                         PickupTimingSelector(
@@ -568,6 +569,10 @@ class _LocationSelectionScreenState extends State<LocationSelectionScreen> {
                               _search(LocationSelectionTarget.pickup),
                           onDestinationTap: () =>
                               _search(LocationSelectionTarget.destination),
+                          onSwapTap: appState.swapLocations,
+                          onClearPickupTap: appState.clearPickupLocation,
+                          onClearDestinationTap:
+                              appState.clearDestinationLocation,
                         ),
 
                         const SizedBox(height: 16.0),

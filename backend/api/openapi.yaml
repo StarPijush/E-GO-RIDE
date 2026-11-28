@@ -2,8 +2,8 @@ openapi: 3.1.0
 info:
   title: E-GO API
   version: 1.0.0
-  description: Stage 0 foundation endpoints only; business endpoints are documented separately as planned contracts.
-  x-e-go-stage: "0"
+  description: Go API foundation with authenticated self-profile endpoints; remaining business endpoints are still planned contracts.
+  x-e-go-stage: "1-partial"
   x-e-go-planned-api-groups:
     - /auth
     - /profiles
@@ -50,8 +50,132 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Error"
+  /v1/me:
+    get:
+      summary: Read the authenticated user's profile
+      operationId: getMyProfile
+      x-e-go-status: IMPLEMENTED
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: The authenticated user's profile and passenger preferences.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MeResponse"
+        "401":
+          description: Missing or invalid access token.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "404":
+          description: The authenticated profile does not exist.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "500":
+          description: The profile could not be loaded.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+    put:
+      summary: Update allowed fields on the authenticated user's profile
+      operationId: updateMyProfile
+      x-e-go-status: IMPLEMENTED
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateProfileRequest"
+      responses:
+        "200":
+          description: The updated profile.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [user]
+                properties:
+                  user:
+                    $ref: "#/components/schemas/UserProfile"
+        "400":
+          description: Invalid or unsupported profile fields.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          description: Missing or invalid access token.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "404":
+          description: The authenticated profile does not exist.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "500":
+          description: The profile could not be updated.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
 components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
   schemas:
+    UserProfile:
+      type: object
+      required: [id, role, locale]
+      properties:
+        id:
+          type: string
+          format: uuid
+        role:
+          type: string
+          enum: [passenger, driver, admin]
+        display_name:
+          type: [string, "null"]
+          maxLength: 100
+        locale:
+          type: string
+          enum: [bn, en]
+    MeResponse:
+      type: object
+      required: [user, saved_places, notify_contacts]
+      properties:
+        user:
+          $ref: "#/components/schemas/UserProfile"
+        saved_places:
+          type: array
+          items: {}
+        notify_contacts:
+          type: array
+          items: {}
+    UpdateProfileRequest:
+      type: object
+      minProperties: 1
+      additionalProperties: false
+      properties:
+        display_name:
+          type: string
+          minLength: 1
+          maxLength: 100
+        locale:
+          type: string
+          enum: [bn, en]
     Health:
       type: object
       required: [status]

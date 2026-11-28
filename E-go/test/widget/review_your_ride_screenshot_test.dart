@@ -20,8 +20,6 @@ import 'package:e_go/features/booking/presentation/widgets/vehicle_option_card.d
 import 'package:e_go/features/location/domain/location_model.dart';
 import 'package:e_go/features/routing/data/services/jhargram_road_network_service.dart';
 
-import '../helpers/test_tile_provider.dart';
-
 class _ImmediateVehicleRepo implements VehicleRepository {
   @override
   Future<List<VehicleOption>> getAvailableVehicles({
@@ -119,7 +117,7 @@ void main() {
       value: state,
       child: MaterialApp(
         theme: EGoTheme.light,
-        home: PlaceOrderScreen(tileProvider: TestTileProvider()),
+        home: PlaceOrderScreen(),
         onGenerateRoute: (settings) {
           if (settings.name == EGoRouter.searchingDriver) {
             return MaterialPageRoute(
@@ -173,7 +171,7 @@ void main() {
         expect(find.text('Bike'), findsOneWidget);
         expect(find.text('Cash'), findsOneWidget);
         expect(find.text('Offers & Coupons'), findsOneWidget);
-        expect(find.text('Book Toto'), findsOneWidget);
+        expect(find.text('Book E-Rickshaw'), findsOneWidget);
 
         // Verify zero overflow exception
         final exception = tester.takeException();
@@ -182,150 +180,149 @@ void main() {
     );
   }
 
-  testWidgets('captures reference screenshot at 393x852 matching design reference', (
-    tester,
-  ) async {
-    await tester.runAsync(_loadFonts);
+  testWidgets(
+    'captures reference screenshot at 393x852 matching design reference',
+    (tester) async {
+      await tester.runAsync(_loadFonts);
 
-    const size = Size(393, 852);
-    const pixelRatio = 2.0;
-    tester.view.physicalSize = size * pixelRatio;
-    tester.view.devicePixelRatio = pixelRatio;
-    addTearDown(() {
-      tester.view.resetPhysicalSize();
-      tester.view.resetDevicePixelRatio();
-    });
+      const size = Size(393, 852);
+      const pixelRatio = 2.0;
+      tester.view.physicalSize = size * pixelRatio;
+      tester.view.devicePixelRatio = pixelRatio;
+      addTearDown(() {
+        tester.view.resetPhysicalSize();
+        tester.view.resetDevicePixelRatio();
+      });
 
-    final state = buildAppState();
-    await tester.runAsync(state.prepareVehicleSelection);
-    if (state.availableVehicles.isNotEmpty) {
-      state.selectVehicle(state.availableVehicles.first);
-    }
-
-    final repaintBoundaryKey = GlobalKey();
-
-    await tester.pumpWidget(
-      RepaintBoundary(
-        key: repaintBoundaryKey,
-        child: buildApp(state),
-      ),
-    );
-    await tester.pump(const Duration(milliseconds: 500));
-    await tester.runAsync(
-      () => Future<void>.delayed(const Duration(milliseconds: 200)),
-    );
-    await tester.pump();
-
-    await tester.runAsync(() async {
-      final boundary = repaintBoundaryKey.currentContext?.findRenderObject()
-          as RenderRepaintBoundary?;
-      expect(boundary, isNotNull);
-
-      final image = await boundary!.toImage(pixelRatio: pixelRatio);
-      final byteData = await image.toByteData(format: ui.ImageByteFormat.png);
-      expect(byteData, isNotNull);
-
-      final pngBytes = byteData!.buffer.asUint8List();
-      final outDir = Directory('test/screenshots');
-      if (!outDir.existsSync()) {
-        outDir.createSync(recursive: true);
+      final state = buildAppState();
+      await tester.runAsync(state.prepareVehicleSelection);
+      if (state.availableVehicles.isNotEmpty) {
+        state.selectVehicle(state.availableVehicles.first);
       }
 
-      final outFile = File('test/screenshots/review_your_ride_393x852.png');
-      await outFile.writeAsBytes(pngBytes);
+      final repaintBoundaryKey = GlobalKey();
 
-      expect(outFile.existsSync(), isTrue);
-      expect(outFile.lengthSync(), greaterThan(1000));
-    });
-  });
+      await tester.pumpWidget(
+        RepaintBoundary(key: repaintBoundaryKey, child: buildApp(state)),
+      );
+      await tester.pump(const Duration(milliseconds: 500));
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 200)),
+      );
+      await tester.pump();
 
-  testWidgets('captures reference screenshot at 412x915 matching design reference', (
-    tester,
-  ) async {
-    await tester.runAsync(_loadFonts);
+      await tester.runAsync(() async {
+        final boundary =
+            repaintBoundaryKey.currentContext?.findRenderObject()
+                as RenderRepaintBoundary?;
+        expect(boundary, isNotNull);
 
-    const size = Size(412, 915);
-    const pixelRatio = 2.0;
-    tester.view.physicalSize = size * pixelRatio;
-    tester.view.devicePixelRatio = pixelRatio;
-    addTearDown(() {
-      tester.view.resetPhysicalSize();
-      tester.view.resetDevicePixelRatio();
-    });
+        final image = await boundary!.toImage(pixelRatio: pixelRatio);
+        final byteData = await image.toByteData(format: ui.ImageByteFormat.png);
+        expect(byteData, isNotNull);
 
-    final state = buildAppState();
-    await tester.runAsync(state.prepareVehicleSelection);
-    if (state.availableVehicles.isNotEmpty) {
-      state.selectVehicle(state.availableVehicles.first);
-    }
+        final pngBytes = byteData!.buffer.asUint8List();
+        final outDir = Directory('test/screenshots');
+        if (!outDir.existsSync()) {
+          outDir.createSync(recursive: true);
+        }
 
-    final repaintBoundaryKey = GlobalKey();
+        final outFile = File('test/screenshots/review_your_ride_393x852.png');
+        await outFile.writeAsBytes(pngBytes);
 
-    await tester.pumpWidget(
-      RepaintBoundary(
-        key: repaintBoundaryKey,
-        child: buildApp(state),
-      ),
-    );
-    await tester.pump(const Duration(milliseconds: 500));
-    await tester.runAsync(
-      () => Future<void>.delayed(const Duration(milliseconds: 200)),
-    );
-    await tester.pump();
+        expect(outFile.existsSync(), isTrue);
+        expect(outFile.lengthSync(), greaterThan(1000));
+      });
+    },
+  );
 
-    await tester.runAsync(() async {
-      final boundary = repaintBoundaryKey.currentContext?.findRenderObject()
-          as RenderRepaintBoundary?;
-      expect(boundary, isNotNull);
+  testWidgets(
+    'captures reference screenshot at 412x915 matching design reference',
+    (tester) async {
+      await tester.runAsync(_loadFonts);
 
-      final image = await boundary!.toImage(pixelRatio: pixelRatio);
-      final byteData = await image.toByteData(format: ui.ImageByteFormat.png);
-      expect(byteData, isNotNull);
+      const size = Size(412, 915);
+      const pixelRatio = 2.0;
+      tester.view.physicalSize = size * pixelRatio;
+      tester.view.devicePixelRatio = pixelRatio;
+      addTearDown(() {
+        tester.view.resetPhysicalSize();
+        tester.view.resetDevicePixelRatio();
+      });
 
-      final pngBytes = byteData!.buffer.asUint8List();
-      final outDir = Directory('test/screenshots');
-      if (!outDir.existsSync()) {
-        outDir.createSync(recursive: true);
+      final state = buildAppState();
+      await tester.runAsync(state.prepareVehicleSelection);
+      if (state.availableVehicles.isNotEmpty) {
+        state.selectVehicle(state.availableVehicles.first);
       }
 
-      final outFile = File('test/screenshots/review_your_ride_412x915.png');
-      await outFile.writeAsBytes(pngBytes);
+      final repaintBoundaryKey = GlobalKey();
 
-      expect(outFile.existsSync(), isTrue);
-      expect(outFile.lengthSync(), greaterThan(1000));
-    });
-  });
+      await tester.pumpWidget(
+        RepaintBoundary(key: repaintBoundaryKey, child: buildApp(state)),
+      );
+      await tester.pump(const Duration(milliseconds: 500));
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 200)),
+      );
+      await tester.pump();
 
-  testWidgets('verifies breathing room between last vehicle card and fixed footer', (
-    tester,
-  ) async {
-    const size = Size(393, 852);
-    tester.view.physicalSize = size * 2.0;
-    tester.view.devicePixelRatio = 2.0;
-    addTearDown(() {
-      tester.view.resetPhysicalSize();
-      tester.view.resetDevicePixelRatio();
-    });
+      await tester.runAsync(() async {
+        final boundary =
+            repaintBoundaryKey.currentContext?.findRenderObject()
+                as RenderRepaintBoundary?;
+        expect(boundary, isNotNull);
 
-    final state = buildAppState();
-    await tester.runAsync(state.prepareVehicleSelection);
+        final image = await boundary!.toImage(pixelRatio: pixelRatio);
+        final byteData = await image.toByteData(format: ui.ImageByteFormat.png);
+        expect(byteData, isNotNull);
 
-    await tester.pumpWidget(buildApp(state));
-    await tester.pump(const Duration(milliseconds: 100));
+        final pngBytes = byteData!.buffer.asUint8List();
+        final outDir = Directory('test/screenshots');
+        if (!outDir.existsSync()) {
+          outDir.createSync(recursive: true);
+        }
 
-    // Scroll to the end
-    final scrollFinder = find.byType(Scrollable).first;
-    await tester.drag(scrollFinder, const Offset(0, -500));
-    await tester.pump(const Duration(milliseconds: 100));
+        final outFile = File('test/screenshots/review_your_ride_412x915.png');
+        await outFile.writeAsBytes(pngBytes);
 
-    // Find the Bike card (the last card)
-    final bikeFinder = find.widgetWithText(VehicleOptionCard, 'Bike');
-    expect(bikeFinder, findsOneWidget);
+        expect(outFile.existsSync(), isTrue);
+        expect(outFile.lengthSync(), greaterThan(1000));
+      });
+    },
+  );
 
-    final bikeRect = tester.getRect(bikeFinder);
-    final footerRect = tester.getRect(find.byType(ReviewBookingFooter));
+  testWidgets(
+    'verifies breathing room between last vehicle card and fixed footer',
+    (tester) async {
+      const size = Size(393, 852);
+      tester.view.physicalSize = size * 2.0;
+      tester.view.devicePixelRatio = 2.0;
+      addTearDown(() {
+        tester.view.resetPhysicalSize();
+        tester.view.resetDevicePixelRatio();
+      });
 
-    // The bottom of the Bike card should be above the top of the footer with at least 20px clearance
-    expect(footerRect.top - bikeRect.bottom, greaterThanOrEqualTo(20.0));
-  });
+      final state = buildAppState();
+      await tester.runAsync(state.prepareVehicleSelection);
+
+      await tester.pumpWidget(buildApp(state));
+      await tester.pump(const Duration(milliseconds: 100));
+
+      // Scroll to the end
+      final scrollFinder = find.byType(Scrollable).first;
+      await tester.drag(scrollFinder, const Offset(0, -500));
+      await tester.pump(const Duration(milliseconds: 100));
+
+      // Find the Bike card (the last card)
+      final bikeFinder = find.widgetWithText(VehicleOptionCard, 'Bike');
+      expect(bikeFinder, findsOneWidget);
+
+      final bikeRect = tester.getRect(bikeFinder);
+      final footerRect = tester.getRect(find.byType(ReviewBookingFooter));
+
+      // The bottom of the Bike card should be above the top of the footer with at least 20px clearance
+      expect(footerRect.top - bikeRect.bottom, greaterThanOrEqualTo(20.0));
+    },
+  );
 }

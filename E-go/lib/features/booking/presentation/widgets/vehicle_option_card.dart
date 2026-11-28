@@ -3,15 +3,8 @@ import 'package:e_go/core/mock_pricing.dart';
 import 'package:e_go/features/booking/data/vehicle_repository.dart';
 import 'vehicle_icon_widgets.dart';
 
-/// Simplified, premium vehicle card combining Rapido and Jugnoo patterns.
-///
-/// Features:
-/// - LEFT: Clean vector vehicle artwork + Vehicle name (+ optional badge)
-/// - MIDDLE: Short ride description + arrival estimate & passenger capacity
-/// - RIGHT: Exactly ONE prominent fare + small information icon (i)
-/// - NO duplicate prices or confusing crossed-out figures
-/// - Selected state: Crisp Deep Navy outline with subtle elevation
-/// - Unselected state: Clean white background with neutral border
+/// Commercial-grade ride option card matching the Rapido reference hierarchy
+/// styled cleanly with E-GO's Deep Navy (#142B45) and Warm Yellow (#FFC928) identity.
 class VehicleOptionCard extends StatelessWidget {
   const VehicleOptionCard({
     super.key,
@@ -20,6 +13,10 @@ class VehicleOptionCard extends StatelessWidget {
     required this.fareReady,
     required this.onTap,
     this.onInfoTap,
+    this.arrivalMinutesOverride,
+    this.tripMinutesEstimate,
+    this.discountAmount = 0,
+    this.clock,
   });
 
   final VehicleOption vehicle;
@@ -27,6 +24,10 @@ class VehicleOptionCard extends StatelessWidget {
   final bool fareReady;
   final VoidCallback onTap;
   final VoidCallback? onInfoTap;
+  final int? arrivalMinutesOverride;
+  final int? tripMinutesEstimate;
+  final double discountAmount;
+  final DateTime Function()? clock;
 
   bool get _isToto => vehicle.type == VehicleType.toto;
 
@@ -37,21 +38,40 @@ class VehicleOptionCard extends StatelessWidget {
   String get _description =>
       _isToto ? 'Personal E-Rickshaw' : 'Quick Bike rides';
 
-  String get _etaText => _isToto ? '4 mins away' : '2 mins away';
+  int get _arrivalMins =>
+      arrivalMinutesOverride ?? vehicle.fareBreakdown.estimatedArrivalMinutes;
+
+  String get _etaText => '$_arrivalMins mins away';
 
   String get _capacityText =>
       _capacity == 1 ? '1 passenger' : '$_capacity passengers';
 
+  String _dropClockText() {
+    final now = (clock ?? DateTime.now)();
+    final travelMins = tripMinutesEstimate ?? (_isToto ? 8 : 6);
+    final dropAt = now.add(Duration(minutes: _arrivalMins + travelMins));
+    final h24 = dropAt.hour;
+    final h12 = h24 == 0 ? 12 : (h24 > 12 ? h24 - 12 : h24);
+    final period = h24 >= 12 ? 'pm' : 'am';
+    final min = dropAt.minute.toString().padLeft(2, '0');
+    return 'Drop $h12:$min $period';
+  }
+
   @override
   Widget build(BuildContext context) {
     final fare = vehicle.fareBreakdown;
-    final fareText = fareReady ? fare.totalFare.toStringAsFixed(0) : '--';
+    final rawTotal = fare.totalFare;
+    final effectiveTotal =
+        discountAmount > 0 ? (rawTotal - discountAmount).clamp(10.0, rawTotal) : rawTotal;
+    final fareText = fareReady ? effectiveTotal.toStringAsFixed(0) : '--';
+    final hasDiscount = fareReady && discountAmount > 0 && effectiveTotal < rawTotal;
+    final dropText = _dropClockText();
 
     return Semantics(
       button: true,
       selected: isSelected,
       label:
-          '$_displayName, $_capacityText, $_etaText, ₹$fareText, $_description',
+          '$_displayName, $_capacityText, $_etaText, $dropText, ₹$fareText, $_description',
       child: Material(
         color: Colors.white,
         borderRadius: BorderRadius.circular(16),
@@ -62,12 +82,12 @@ class VehicleOptionCard extends StatelessWidget {
             duration: const Duration(milliseconds: 180),
             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
             decoration: BoxDecoration(
-              color: Colors.white,
+              color: isSelected ? const Color(0xFFFAFBFD) : Colors.white,
               borderRadius: BorderRadius.circular(16),
               border: Border.all(
                 color: isSelected
-                    ? const Color(0xFF142B45) // Deep Navy selected outline
-                    : const Color(0xFFE2E8F0), // Subtle neutral border
+                    ? const Color(0xFF142B45)
+                    : const Color(0xFFE2E8F0),
                 width: isSelected ? 1.8 : 1.0,
               ),
               boxShadow: [
@@ -87,10 +107,9 @@ class VehicleOptionCard extends StatelessWidget {
             ),
             child: Row(
               children: [
-                // 1. Vehicle Artwork Container (52x46)
                 Container(
-                  width: 52,
-                  height: 46,
+                  width: 54,
+                  height: 48,
                   padding: const EdgeInsets.all(3),
                   decoration: BoxDecoration(
                     color: _isToto
@@ -99,25 +118,22 @@ class VehicleOptionCard extends StatelessWidget {
                     borderRadius: BorderRadius.circular(12),
                     border: Border.all(
                       color: _isToto
-                          ? const Color(0xFFFFC928).withValues(alpha: 0.35)
+                          ? const Color(0xFFFFC928).withValues(alpha: 0.4)
                           : const Color(0xFFE2E8F0),
                     ),
                   ),
                   child: Center(
                     child: _isToto
-                        ? const TotoIconWidget(size: 38)
-                        : const BikeIconWidget(size: 38),
+                        ? const TotoIconWidget(size: 40)
+                        : const BikeIconWidget(size: 40),
                   ),
                 ),
-                const SizedBox(width: 10),
-
-                // 2. Center Content: Name, Badge, Description, ETA & Capacity
+                const SizedBox(width: 11),
                 Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: [
-                      // Row A: Title + FASTEST Badge (for Bike) + Checkmark
                       Row(
                         children: [
                           Flexible(
@@ -128,22 +144,21 @@ class VehicleOptionCard extends StatelessWidget {
                                 fontSize: 15.5,
                                 fontWeight: FontWeight.w800,
                                 color: Color(0xFF142B45),
-                                height: 1.1,
+                                height: 1.15,
                               ),
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                             ),
                           ),
                           if (!_isToto) ...[
-                            const SizedBox(width: 5),
-                            // FASTEST Pill Badge
+                            const SizedBox(width: 6),
                             Container(
                               padding: const EdgeInsets.symmetric(
-                                horizontal: 4.5,
-                                vertical: 1.5,
+                                horizontal: 5,
+                                vertical: 2,
                               ),
                               decoration: BoxDecoration(
-                                color: const Color(0xFFE6F7F0), // Mint background
+                                color: const Color(0xFFE6F7F0),
                                 borderRadius: BorderRadius.circular(4),
                               ),
                               child: const Text(
@@ -153,25 +168,23 @@ class VehicleOptionCard extends StatelessWidget {
                                   fontSize: 9.5,
                                   fontWeight: FontWeight.w800,
                                   letterSpacing: 0.3,
-                                  color: Color(0xFF0D8364), // Dark mint/green
+                                  color: Color(0xFF0D8364),
                                   height: 1.0,
                                 ),
                               ),
                             ),
                           ],
                           if (isSelected) ...[
-                            const SizedBox(width: 4),
+                            const SizedBox(width: 5),
                             const Icon(
                               Icons.check_circle,
-                              size: 15,
+                              size: 16,
                               color: Color(0xFF142B45),
                             ),
                           ],
                         ],
                       ),
                       const SizedBox(height: 3),
-
-                      // Row B: Supporting Description
                       Text(
                         _description,
                         style: const TextStyle(
@@ -179,16 +192,14 @@ class VehicleOptionCard extends StatelessWidget {
                           fontSize: 12,
                           fontWeight: FontWeight.w500,
                           color: Color(0xFF64748B),
-                          height: 1.1,
+                          height: 1.15,
                         ),
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                       ),
                       const SizedBox(height: 3),
-
-                      // Row C: Arrival Estimate & Capacity
                       Text(
-                        '$_etaText · $_capacityText',
+                        '$_etaText · $dropText · $_capacityText',
                         style: const TextStyle(
                           fontFamily: 'Inter',
                           fontSize: 11,
@@ -202,42 +213,54 @@ class VehicleOptionCard extends StatelessWidget {
                   ),
                 ),
                 const SizedBox(width: 6),
-
-                // 3. Trailing: Single Prominent Fare + Information Button (i)
                 Row(
                   mainAxisSize: MainAxisSize.min,
                   crossAxisAlignment: CrossAxisAlignment.center,
                   children: [
-                    Row(
+                    Column(
                       mainAxisSize: MainAxisSize.min,
-                      crossAxisAlignment: CrossAxisAlignment.baseline,
-                      textBaseline: TextBaseline.alphabetic,
+                      crossAxisAlignment: CrossAxisAlignment.end,
                       children: [
-                        const Text(
-                          '₹',
-                          style: TextStyle(
-                            fontFamily: 'Manrope',
-                            fontSize: 15,
-                            fontWeight: FontWeight.w700,
-                            color: Color(0xFF142B45),
-                          ),
+                        Row(
+                          mainAxisSize: MainAxisSize.min,
+                          crossAxisAlignment: CrossAxisAlignment.baseline,
+                          textBaseline: TextBaseline.alphabetic,
+                          children: [
+                            const Text(
+                              '₹',
+                              style: TextStyle(
+                                fontFamily: 'Manrope',
+                                fontSize: 15,
+                                fontWeight: FontWeight.w700,
+                                color: Color(0xFF142B45),
+                              ),
+                            ),
+                            const SizedBox(width: 1),
+                            Text(
+                              fareText,
+                              style: const TextStyle(
+                                fontFamily: 'Manrope',
+                                fontSize: 22,
+                                fontWeight: FontWeight.w900,
+                                color: Color(0xFF142B45),
+                                height: 1.0,
+                              ),
+                            ),
+                          ],
                         ),
-                        const SizedBox(width: 1),
-                        Text(
-                          fareText,
-                          style: const TextStyle(
-                            fontFamily: 'Manrope',
-                            fontSize: 22,
-                            fontWeight: FontWeight.w900,
-                            color: Color(0xFF142B45),
-                            height: 1.0,
+                        if (hasDiscount)
+                          Text(
+                            '₹${rawTotal.toStringAsFixed(0)}',
+                            style: const TextStyle(
+                              fontFamily: 'Inter',
+                              fontSize: 11,
+                              color: Color(0xFF94A3B8),
+                              decoration: TextDecoration.lineThrough,
+                            ),
                           ),
-                        ),
                       ],
                     ),
                     const SizedBox(width: 2),
-
-                    // Information Button (Jugnoo / Rapido pattern)
                     Material(
                       color: Colors.transparent,
                       shape: const CircleBorder(),

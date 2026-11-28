@@ -6,11 +6,10 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:e_go/app/app_state.dart';
 import 'package:e_go/app/theme/theme.dart';
+import 'package:e_go/features/location/data/current_location_service.dart';
 import 'package:e_go/features/location/domain/location_model.dart';
 import 'package:e_go/features/location/presentation/location_selection_target.dart';
 import 'package:e_go/features/location/presentation/map_location_picker_screen.dart';
-
-import '../helpers/test_tile_provider.dart';
 
 class _PickerLauncher extends StatelessWidget {
   const _PickerLauncher({required this.state, required this.target});
@@ -33,7 +32,6 @@ class _PickerLauncher extends StatelessWidget {
                   MaterialPageRoute(
                     builder: (_) => MapLocationPickerScreen(
                       target: target,
-                      tileProvider: TestTileProvider(),
                     ),
                   ),
                 ),
@@ -115,7 +113,9 @@ void main() {
   testWidgets('unavailable current location shows an honest error', (
     tester,
   ) async {
-    final state = AppState();
+    final state = AppState(
+      currentLocationService: const UnavailableCurrentLocationService(),
+    );
     await openPicker(tester, state, target: LocationSelectionTarget.pickup);
 
     await tester.tap(find.byTooltip('Use current location'));

@@ -6,60 +6,88 @@ import 'package:e_go/features/location/domain/location_model.dart';
 /// Clearly separated from future API integration.
 /// Location: Jhargram, West Bengal, India.
 abstract class MockData {
-  // Jhargram, West Bengal coordinates
-  static const LatLng jhargramCenter = LatLng(22.4529, 86.9003);
-  static const LatLng mockCurrentLocation = LatLng(22.4529, 86.9003);
+  // Jhargram, West Bengal verified town coordinates (Station Road center)
+  static const LatLng jhargramCenter = LatLng(22.4544, 86.9982);
+  static const LatLng mockCurrentLocation = LatLng(22.4544, 86.9982);
 
-  // Mock suggested/searchable places
+  // Mock suggested/searchable places in and around Jhargram
   static const List<SuggestedPlace> suggestedPlaces = [
     SuggestedPlace(
       id: 's1',
       name: 'Jhargram Bazar',
-      address: 'Market area, Jhargram',
-      coordinate: LatLng(22.4701, 86.9152),
+      address: 'Main Market Area, Jhargram',
+      coordinate: LatLng(22.4562, 86.9942),
       type: PlaceType.market,
     ),
     SuggestedPlace(
       id: 's2',
       name: 'Jhargram Railway Station',
       address: 'Station Road, Jhargram',
-      coordinate: LatLng(22.4529, 86.9003),
+      coordinate: LatLng(22.4544, 86.9982),
       type: PlaceType.transport,
     ),
     SuggestedPlace(
       id: 's3',
       name: 'Jhargram Palace',
-      address: 'Palace Road, Jhargram',
-      coordinate: LatLng(22.4480, 86.8950),
+      address: 'Palace Road, Rajbari, Jhargram',
+      coordinate: LatLng(22.4495, 86.9795),
       type: PlaceType.landmark,
     ),
     SuggestedPlace(
       id: 's4',
       name: 'Kendua Market',
       address: 'Kendua, Jhargram',
-      coordinate: LatLng(22.4650, 86.9100),
+      coordinate: LatLng(22.4638, 86.9945),
       type: PlaceType.market,
     ),
     SuggestedPlace(
       id: 's5',
       name: 'Jhargram Medical College',
       address: 'Khasjangal, Jhargram',
-      coordinate: LatLng(22.4400, 86.8800),
+      coordinate: LatLng(22.4425, 86.9810),
       type: PlaceType.hospital,
     ),
     SuggestedPlace(
       id: 's6',
       name: 'Jhargram Bus Stand',
-      address: 'Bus Stand Road, Jhargram',
-      coordinate: LatLng(22.4580, 86.9050),
+      address: 'Central Bus Stand, Panchmatha, Jhargram',
+      coordinate: LatLng(22.4508, 86.9936),
       type: PlaceType.transport,
     ),
     SuggestedPlace(
       id: 's7',
       name: 'Jhargram College',
-      address: 'College Road, Jhargram',
-      coordinate: LatLng(22.4610, 86.9120),
+      address: 'Raj College Road, Jhargram',
+      coordinate: LatLng(22.4465, 86.9930),
       type: PlaceType.education,
+    ),
+    SuggestedPlace(
+      id: 's14',
+      name: 'Chandipur',
+      address: 'Chandipur, Jhargram',
+      coordinate: LatLng(22.4510, 86.9850),
+      type: PlaceType.residential,
+    ),
+    SuggestedPlace(
+      id: 's15',
+      name: 'Bachurdoba',
+      address: 'Bachurdoba, Jhargram',
+      coordinate: LatLng(22.4605, 86.9990),
+      type: PlaceType.residential,
+    ),
+    SuggestedPlace(
+      id: 's16',
+      name: 'Nutandihi',
+      address: 'Nutandihi, Jhargram',
+      coordinate: LatLng(22.4540, 86.9865),
+      type: PlaceType.residential,
+    ),
+    SuggestedPlace(
+      id: 's17',
+      name: 'Raghunathpur',
+      address: 'Raghunathpur, Jhargram',
+      coordinate: LatLng(22.4475, 87.0010),
+      type: PlaceType.residential,
     ),
     SuggestedPlace(
       id: 's8',

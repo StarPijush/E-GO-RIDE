@@ -1,19 +1,11 @@
 import 'package:flutter/material.dart';
-import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart';
+import 'package:e_go/core/maps/ego_geo_bounds.dart';
+import 'package:e_go/core/maps/ego_map_view.dart';
 import 'package:e_go/features/location/domain/location_model.dart';
 import 'package:e_go/features/routing/domain/models/route_result.dart';
-import 'review_map_markers.dart';
 
-/// Real interactive geographic route map for Review Your Ride screen.
-///
-/// Features:
-/// - Real OpenStreetMap raster/vector tiles
-/// - Real road-following polyline with navy (#142B45) stroke and yellow (#FFC928) underlay
-/// - Verified pickup and destination custom beacon pins with callout labels
-/// - Floating distance & duration pill overlay ('3.2 km · 12–15 min')
-/// - Visible map attribution complying with provider guidelines
-/// - Auto-fitting camera bounds with responsive bottom sheet clearance padding
+/// Interactive MapLibre + OpenFreeMap route map for the passenger ride review screen.
 class PlaceOrderMapSummary extends StatefulWidget {
   const PlaceOrderMapSummary({
     super.key,
@@ -22,10 +14,12 @@ class PlaceOrderMapSummary extends StatefulWidget {
     this.route,
     this.isRouteLoading = false,
     this.onRetryRoute,
-    this.tileProvider,
+    this.onEditPickup,
+    this.onEditDestination,
     this.height,
     this.bottomPadding = 380.0,
     this.mapController,
+    this.vehicles = const [],
   });
 
   final SavedLocation pickup;
@@ -33,30 +27,33 @@ class PlaceOrderMapSummary extends StatefulWidget {
   final RouteResult? route;
   final bool isRouteLoading;
   final VoidCallback? onRetryRoute;
-  final TileProvider? tileProvider;
+  final VoidCallback? onEditPickup;
+  final VoidCallback? onEditDestination;
+
   final double? height;
   final double bottomPadding;
-  final MapController? mapController;
+  final EGoMapController? mapController;
+  final List<EGoVehicleMarker> vehicles;
 
   @override
   State<PlaceOrderMapSummary> createState() => _PlaceOrderMapSummaryState();
 }
 
 class _PlaceOrderMapSummaryState extends State<PlaceOrderMapSummary> {
-  late final MapController _effectiveMapController;
+  late final EGoMapController _effectiveMapController;
 
   @override
   void initState() {
     super.initState();
-    _effectiveMapController = widget.mapController ?? MapController();
+    _effectiveMapController = widget.mapController ?? EGoMapController();
   }
 
-  LatLngBounds _computeBounds() {
+  EGoGeoBounds _computeBounds() {
     final route = widget.route;
     if (route != null && route.isSuccess && route.geometry.isNotEmpty) {
       return route.bounds;
     }
-    return LatLngBounds.fromPoints([
+    return EGoGeoBounds.fromPoints([
       widget.pickup.coordinate,
       widget.destination.coordinate,
     ]);
@@ -70,140 +67,156 @@ class _PlaceOrderMapSummaryState extends State<PlaceOrderMapSummary> {
     final routePoints = hasRouteGeometry ? route.geometry : <LatLng>[];
     final bounds = _computeBounds();
 
-    final routeKey = ValueKey(
-      '${widget.pickup.coordinate.latitude.toStringAsFixed(4)}-'
-      '${widget.pickup.coordinate.longitude.toStringAsFixed(4)}-'
-      '${widget.destination.coordinate.latitude.toStringAsFixed(4)}-'
-      '${widget.destination.coordinate.longitude.toStringAsFixed(4)}-'
-      '${route?.geometry.length ?? 0}',
-    );
-
-    final mapWidget = Container(
+    return Container(
       width: double.infinity,
       height: widget.height,
       color: const Color(0xFFEAF0F6),
-      child: Stack(
-        fit: StackFit.expand,
-        children: [
-          // Base Interactive Map
-          FlutterMap(
-            key: routeKey,
-            mapController: _effectiveMapController,
-            options: MapOptions(
-              initialCameraFit: CameraFit.bounds(
-                bounds: bounds,
-                padding: EdgeInsets.fromLTRB(40, 72, 40, widget.bottomPadding),
-                maxZoom: 17,
-              ),
-              interactionOptions: const InteractionOptions(
-                flags: InteractiveFlag.pinchZoom |
-                    InteractiveFlag.drag |
-                    InteractiveFlag.doubleTapZoom,
-              ),
-            ),
-            children: [
-              // 1. OpenStreetMap Tile Layer
-              TileLayer(
-                urlTemplate: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
-                userAgentPackageName: 'com.ego.customer',
-                tileProvider: widget.tileProvider,
-                maxNativeZoom: 19,
-                subdomains: const ['a', 'b', 'c'],
-              ),
-
-              // 2. Real Road Polyline Layer (Yellow Underlay + Deep Navy Foreground)
-              if (hasRouteGeometry)
-                PolylineLayer(
-                  polylines: [
-                    // Warm yellow underlay for high contrast against town roads
-                    Polyline(
-                      points: routePoints,
-                      strokeWidth: 7.0,
-                      color: const Color(0xFFFFC928).withValues(alpha: 0.45),
-                      strokeCap: StrokeCap.round,
-                      strokeJoin: StrokeJoin.round,
-                    ),
-                    // Deep navy official E-GO route stroke (#142B45)
-                    Polyline(
-                      points: routePoints,
-                      strokeWidth: 4.5,
-                      color: const Color(0xFF142B45),
-                      strokeCap: StrokeCap.round,
-                      strokeJoin: StrokeJoin.round,
-                    ),
-                  ],
+      child: EGoMapView(
+        initialCenter: bounds.center,
+        initialZoom: 14.5,
+        route: routePoints,
+        fitRouteOnUpdate: true,
+        cameraBottomPadding: widget.bottomPadding,
+        attributionBottomPadding: widget.bottomPadding + 10,
+        controller: _effectiveMapController,
+        vehicles: widget.vehicles,
+        markers: [
+          EGoMapMarker(
+            coordinate: widget.pickup.coordinate,
+            color: const Color(0xFF16A085),
+            label: 'P',
+            radius: 9,
+          ),
+          EGoMapMarker(
+            coordinate: widget.destination.coordinate,
+            color: const Color(0xFFE11D48),
+            label: 'D',
+            radius: 9,
+          ),
+        ],
+        child: Stack(
+          fit: StackFit.expand,
+          children: [
+            Positioned(
+              top: 0,
+              left: 0,
+              right: 0,
+              child: SafeArea(
+                bottom: false,
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(68, 10, 16, 0),
+                  child: _RoutePlacesBar(
+                    pickup: widget.pickup.label,
+                    destination: widget.destination.label,
+                    onEditPickup: widget.onEditPickup,
+                    onEditDestination: widget.onEditDestination,
+                  ),
                 ),
-
-              // 3. Pickup and Destination Markers
-              MarkerLayer(
-                markers: [
-                  // Pickup Marker
-                  Marker(
-                    point: widget.pickup.coordinate,
-                    width: 140,
-                    height: 64,
-                    alignment: Alignment.bottomCenter,
-                    child: ReviewPickupMarker(
-                      label: widget.pickup.label.isNotEmpty
-                          ? widget.pickup.label
-                          : 'PICKUP',
-                    ),
-                  ),
-                  // Destination Marker
-                  Marker(
-                    point: widget.destination.coordinate,
-                    width: 140,
-                    height: 64,
-                    alignment: Alignment.bottomCenter,
-                    child: ReviewDestinationMarker(
-                      label: widget.destination.label.isNotEmpty
-                          ? widget.destination.label
-                          : 'DESTINATION',
-                    ),
-                  ),
-                ],
               ),
-            ],
-          ),
-
-          // Floating Distance & Estimated Time Pill (bottom-left above sheet)
-          Positioned(
-            left: 16,
-            bottom: widget.bottomPadding + 14,
-            child: _DistanceDurationPill(
-              route: route,
-              isLoading: widget.isRouteLoading,
-              onRetry: widget.onRetryRoute,
             ),
-          ),
-
-          // OSM Map Attribution (bottom-right above sheet)
-          Positioned(
-            right: 8,
-            bottom: widget.bottomPadding + 4,
-            child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 2),
-              decoration: BoxDecoration(
-                color: Colors.white.withValues(alpha: 0.75),
-                borderRadius: BorderRadius.circular(4),
+            Positioned(
+              left: 16,
+              bottom: widget.bottomPadding + 14,
+              child: _DistanceDurationPill(
+                route: route,
+                isLoading: widget.isRouteLoading,
+                onRetry: widget.onRetryRoute,
               ),
-              child: const Text(
-                '© OpenStreetMap contributors',
-                style: TextStyle(
-                  fontFamily: 'Inter',
-                  fontSize: 8.5,
-                  fontWeight: FontWeight.w500,
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _RoutePlacesBar extends StatelessWidget {
+  const _RoutePlacesBar({
+    required this.pickup,
+    required this.destination,
+    this.onEditPickup,
+    this.onEditDestination,
+  });
+
+  final String pickup;
+  final String destination;
+  final VoidCallback? onEditPickup;
+  final VoidCallback? onEditDestination;
+
+  @override
+  Widget build(BuildContext context) => DecoratedBox(
+        decoration: BoxDecoration(
+          color: Colors.white.withValues(alpha: 0.96),
+          borderRadius: BorderRadius.circular(14),
+          boxShadow: const [
+            BoxShadow(
+              color: Color(0x1F142B45),
+              blurRadius: 12,
+              offset: Offset(0, 3),
+            ),
+          ],
+        ),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+          child: Row(
+            children: [
+              const Icon(Icons.trip_origin, size: 13, color: Color(0xFF16A085)),
+              const SizedBox(width: 6),
+              Expanded(
+                child: InkWell(
+                  onTap: onEditPickup,
+                  child: Text(
+                    pickup,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      fontFamily: 'Inter',
+                      fontSize: 12,
+                      fontWeight: FontWeight.w700,
+                      color: Color(0xFF142B45),
+                    ),
+                  ),
+                ),
+              ),
+              const Padding(
+                padding: EdgeInsets.symmetric(horizontal: 6),
+                child: Icon(
+                  Icons.arrow_forward,
+                  size: 13,
                   color: Color(0xFF64748B),
                 ),
               ),
-            ),
+              const Icon(Icons.location_on, size: 13, color: Color(0xFFE11D48)),
+              const SizedBox(width: 5),
+              Expanded(
+                child: InkWell(
+                  onTap: onEditDestination,
+                  child: Text(
+                    destination,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      fontFamily: 'Inter',
+                      fontSize: 12,
+                      fontWeight: FontWeight.w700,
+                      color: Color(0xFF142B45),
+                    ),
+                  ),
+                ),
+              ),
+              if (onEditDestination != null || onEditPickup != null)
+                const Padding(
+                  padding: EdgeInsets.only(left: 4),
+                  child: Icon(
+                    Icons.edit_outlined,
+                    size: 13,
+                    color: Color(0xFF64748B),
+                  ),
+                ),
+            ],
           ),
-        ],
-      ),
-    );
-
-    return mapWidget;
-  }
+        ),
+      );
 }
 
 /// Floating pill overlay displaying distance and travel time.
@@ -262,7 +275,27 @@ class _DistanceDurationPill extends StatelessWidget {
     }
 
     if (route == null || !route!.isSuccess) {
-      return const SizedBox.shrink();
+      if (onRetry == null) return const SizedBox.shrink();
+      return GestureDetector(
+        onTap: onRetry,
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+          decoration: BoxDecoration(
+            color: Colors.white,
+            borderRadius: BorderRadius.circular(9999),
+            border: Border.all(color: const Color(0xFFE2E8F0)),
+          ),
+          child: const Text(
+            'Retry route',
+            style: TextStyle(
+              fontFamily: 'Inter',
+              fontSize: 12,
+              fontWeight: FontWeight.w700,
+              color: Color(0xFF142B45),
+            ),
+          ),
+        ),
+      );
     }
 
     return Container(
@@ -279,27 +312,49 @@ class _DistanceDurationPill extends StatelessWidget {
           ),
         ],
       ),
-      child: Row(
+      child: Column(
         mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Container(
-            width: 8,
-            height: 8,
-            decoration: const BoxDecoration(
-              color: Color(0xFF10B981),
-              shape: BoxShape.circle,
+          if (route!.isSimulated)
+            const Padding(
+              padding: EdgeInsets.only(bottom: 3),
+              child: Text(
+                'SIMULATED ROUTE',
+                style: TextStyle(
+                  fontFamily: 'Inter',
+                  fontSize: 9,
+                  fontWeight: FontWeight.w800,
+                  color: Color(0xFF9A6700),
+                  letterSpacing: 0.6,
+                ),
+              ),
             ),
-          ),
-          const SizedBox(width: 7),
-          Text(
-            '${route!.formattedDistance} · ${route!.formattedDuration}',
-            style: const TextStyle(
-              fontFamily: 'Inter',
-              fontSize: 12,
-              fontWeight: FontWeight.w700,
-              color: Color(0xFF142B45),
-              letterSpacing: 0.1,
-            ),
+          Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Container(
+                width: 8,
+                height: 8,
+                decoration: BoxDecoration(
+                  color: route!.isSimulated
+                      ? const Color(0xFFFFC928)
+                      : const Color(0xFF10B981),
+                  shape: BoxShape.circle,
+                ),
+              ),
+              const SizedBox(width: 7),
+              Text(
+                '${route!.formattedDistance} · ${route!.formattedDuration}',
+                style: const TextStyle(
+                  fontFamily: 'Inter',
+                  fontSize: 12,
+                  fontWeight: FontWeight.w700,
+                  color: Color(0xFF142B45),
+                  letterSpacing: 0.1,
+                ),
+              ),
+            ],
           ),
         ],
       ),

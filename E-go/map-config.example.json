@@ -1,0 +1,6 @@
+{
+  "EGO_MAPTILER_API_KEY": "REPLACE_WITH_RESTRICTED_PUBLIC_APP_KEY",
+  "EGO_MAP_TILE_URL": "https://api.maptiler.com/maps/streets-v2/{z}/{x}/{y}.png?key=REPLACE_WITH_RESTRICTED_PUBLIC_APP_KEY",
+  "EGO_MAP_ATTRIBUTION": "© MapTiler © OpenStreetMap contributors",
+  "EGO_OSRM_BASE_URL": "https://router.project-osrm.org"
+}

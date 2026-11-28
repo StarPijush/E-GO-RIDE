@@ -1,6 +1,6 @@
 import 'package:flutter/foundation.dart';
-import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart';
+import 'package:e_go/core/maps/ego_geo_bounds.dart';
 
 /// Represents the calculated road route between pickup and destination.
 @immutable
@@ -15,6 +15,7 @@ class RouteResult {
     required this.providerName,
     required this.timestamp,
     this.isFromCache = false,
+    this.isSimulated = false,
   });
 
   /// Factory for a failed or unavailable route calculation.
@@ -23,17 +24,19 @@ class RouteResult {
     required LatLng pickup,
     required LatLng destination,
     String providerName = 'Unavailable',
+    bool isSimulated = false,
   }) {
     return RouteResult(
       geometry: [pickup, destination],
       distanceMeters: 0,
       durationSeconds: 0,
-      bounds: LatLngBounds.fromPoints([pickup, destination]),
+      bounds: EGoGeoBounds.fromPoints([pickup, destination]),
       isSuccess: false,
       errorMessage: errorMessage,
       providerName: providerName,
       timestamp: DateTime.now(),
       isFromCache: false,
+      isSimulated: isSimulated,
     );
   }
 
@@ -42,7 +45,7 @@ class RouteResult {
     geometry: const [],
     distanceMeters: 0,
     durationSeconds: 0,
-    bounds: LatLngBounds(const LatLng(0, 0), const LatLng(0, 0)),
+    bounds: const EGoGeoBounds(LatLng(0, 0), LatLng(0, 0)),
     isSuccess: false,
     errorMessage: null,
     providerName: 'None',
@@ -60,7 +63,7 @@ class RouteResult {
   final int durationSeconds;
 
   /// Geographic bounds enclosing the route geometry and waypoints.
-  final LatLngBounds bounds;
+  final EGoGeoBounds bounds;
 
   /// True if routing succeeded and valid road geometry is present.
   final bool isSuccess;
@@ -76,6 +79,9 @@ class RouteResult {
 
   /// Whether this result was served from an in-memory cache.
   final bool isFromCache;
+
+  /// True when route geometry or measurements came from a development simulator.
+  final bool isSimulated;
 
   /// Distance in kilometers.
   double get distanceKm => distanceMeters / 1000.0;

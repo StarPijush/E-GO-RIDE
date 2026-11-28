@@ -63,6 +63,27 @@ void main() {
   });
 
   group('E-GO Create Account / Registration Screen Tests', () {
+    testWidgets('focused registration input uses a border without a halo', (
+      tester,
+    ) async {
+      await tester.pumpWidget(_buildRegisterApp());
+      final nameField = find.descendant(
+        of: find.byKey(const Key('register_name_field')),
+        matching: find.byType(TextField),
+      );
+      await tester.tap(nameField);
+      await tester.pumpAndSettle();
+
+      final fieldBox = find
+          .ancestor(of: nameField, matching: find.byType(AnimatedContainer))
+          .first;
+      final decoration =
+          tester.widget<AnimatedContainer>(fieldBox).decoration!
+              as BoxDecoration;
+      expect(decoration.boxShadow, isNull);
+      expect(decoration.border!.top.color, EGoColors.brandNavy);
+    });
+
     testWidgets(
       '1. Verifies header, heading, supporting text and all 4 fields in exact order',
       (tester) async {

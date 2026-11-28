@@ -20,8 +20,6 @@ import 'package:e_go/features/location/presentation/widgets/recent_places_conten
 import 'package:e_go/features/location/presentation/widgets/saved_places_content.dart';
 import 'package:e_go/features/location/presentation/widgets/select_on_map_button.dart';
 
-import '../helpers/test_tile_provider.dart';
-
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
@@ -43,7 +41,6 @@ void main() {
                 target: target is LocationSelectionTarget
                     ? target
                     : LocationSelectionTarget.destination,
-                tileProvider: TestTileProvider(),
               ),
             );
           }
@@ -198,10 +195,10 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('Home'), findsOneWidget);
-      expect(find.text('Ward 8, Kadamkanan, Jhargram'), findsOneWidget);
+      expect(find.text('Chandipur / Nutandihi, Jhargram'), findsOneWidget);
       expect(find.text('Work'), findsOneWidget);
       expect(
-        find.text('Jhargram Court Complex, DM Office Rd'),
+        find.text('Panchmatha More, Central Bus Stand'),
         findsOneWidget,
       );
       expect(find.text('Jhargram Railway Station'), findsOneWidget);

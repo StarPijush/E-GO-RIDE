@@ -8,6 +8,7 @@ import (
 
 	"github.com/ego/e-go/backend/internal/config"
 	"github.com/ego/e-go/backend/internal/middleware"
+	"github.com/ego/e-go/backend/internal/modules/profile"
 	"github.com/ego/e-go/backend/internal/shared/response"
 	"github.com/go-chi/chi/v5"
 )
@@ -16,7 +17,7 @@ type ReadinessChecker interface {
 	Ping(context.Context) error
 }
 
-func NewRouter(cfg config.Config, readiness ReadinessChecker, logger *slog.Logger) http.Handler {
+func NewRouter(cfg config.Config, readiness ReadinessChecker, verifier middleware.TokenVerifier, profileHandler *profile.Handler, logger *slog.Logger) http.Handler {
 	r := chi.NewRouter()
 	r.Use(middleware.Recover(logger))
 	r.Use(middleware.RequestLog(logger))
@@ -35,6 +36,11 @@ func NewRouter(cfg config.Config, readiness ReadinessChecker, logger *slog.Logge
 			return
 		}
 		response.JSON(w, http.StatusOK, map[string]string{"status": "ready"})
+	})
+	r.Group(func(private chi.Router) {
+		private.Use(middleware.RequireAuth(verifier))
+		private.Get("/v1/me", profileHandler.Get)
+		private.Put("/v1/me", profileHandler.Put)
 	})
 	return r
 }

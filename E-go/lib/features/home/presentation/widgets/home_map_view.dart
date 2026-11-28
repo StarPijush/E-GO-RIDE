@@ -1,81 +1,94 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
-import 'package:flutter_map/flutter_map.dart';
+import 'package:latlong2/latlong.dart';
 import 'package:provider/provider.dart';
 
 import 'package:e_go/app/app_state.dart';
-import 'package:e_go/features/home/presentation/widgets/home_current_location_marker.dart';
-import 'package:e_go/features/home/presentation/widgets/home_map_painter.dart';
+import 'package:e_go/core/maps/ego_map_view.dart';
+import 'package:e_go/core/mock_pricing.dart';
 import 'package:e_go/mock_data/mock_data.dart';
 
-/// Interactive Home map section.
-///
-/// Implements:
-/// - Exact reference map appearance (muted terrain #E8EDE2, green reserves #D3E4C6,
-///   white roads, yellow state highway with dashed center, slate railway).
-/// - Current-location marker with floating tooltip pill and pulsing beacon wave.
-/// - NO floating GPS/recenter button.
-/// - NO floating brand logo overlay.
+/// Interactive passenger Home map rendered by the shared MapLibre + OpenFreeMap surface.
 class HomeMapView extends StatefulWidget {
-  const HomeMapView({super.key, this.tileProvider});
+  const HomeMapView({
+    super.key,
+    this.routeGeometry = const [],
+  });
 
-  /// Injectable for tests so no network tiles are requested.
-  final TileProvider? tileProvider;
+  final List<LatLng> routeGeometry;
 
   @override
   State<HomeMapView> createState() => _HomeMapViewState();
 }
 
 class _HomeMapViewState extends State<HomeMapView> {
-  final MapController _mapController = MapController();
+  late final AppState _appState;
+
+  @override
+  void initState() {
+    super.initState();
+    _appState = context.read<AppState>();
+    unawaited(_appState.startNearbyDriverSimulation());
+  }
+
+  @override
+  void dispose() {
+    _appState.stopNearbyDriverSimulation();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
-    final current = context.watch<AppState>().currentLocation.coordinate;
+    final current = context.select<AppState, LatLng?>(
+      (state) => state.currentLocation.coordinate,
+    );
+    final pickup = context.select<AppState, LatLng?>(
+      (state) => state.pickupLocation?.coordinate,
+    );
+    final destination = context.select<AppState, LatLng?>(
+      (state) => state.destinationLocation?.coordinate,
+    );
+    final appState = context.read<AppState>();
 
-    return Stack(
-      fit: StackFit.expand,
-      children: [
-        // 1. Reference Stylized Map Painter Background
-        const Positioned.fill(
-          child: CustomPaint(
-            painter: HomeMapStylingPainter(),
-          ),
-        ),
-
-        // 2. Interactive FlutterMap with TileLayer & MarkerLayer
-        FlutterMap(
-          mapController: _mapController,
-          options: MapOptions(
-            backgroundColor: Colors.transparent,
-            initialCenter: current ?? MockData.jhargramCenter,
-            initialZoom: 14,
-            minZoom: 10,
-            maxZoom: 18,
-            interactionOptions: const InteractionOptions(
-              flags: InteractiveFlag.all & ~InteractiveFlag.rotate,
+    return ListenableBuilder(
+      listenable: appState.nearbyDriverListenable,
+      builder: (context, _) => EGoMapView(
+        initialCenter: current ?? MockData.jhargramCenter,
+        route: widget.routeGeometry,
+        attributionBottomPadding: 28,
+        vehicles: [
+          for (final driver in appState.nearbyDrivers)
+            EGoVehicleMarker(
+              id: driver.id,
+              coordinate: driver.coordinate,
+              headingDegrees: driver.headingDegrees,
+              kind: driver.vehicleType == VehicleType.toto
+                  ? EGoVehicleMarkerKind.toto
+                  : EGoVehicleMarkerKind.bike,
             ),
-          ),
-          children: [
-            TileLayer(
-              urlTemplate: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
-              userAgentPackageName: 'com.ego.customer',
-              tileProvider: widget.tileProvider,
+        ],
+        markers: [
+          if (current != null)
+            EGoMapMarker(
+              coordinate: current,
+              color: const Color(0xFF16A085),
+              label: '•',
             ),
-            if (current != null)
-              MarkerLayer(
-                markers: [
-                  Marker(
-                    point: current,
-                    width: 180,
-                    height: 74,
-                    alignment: Alignment.center,
-                    child: const HomeCurrentLocationMarker(),
-                  ),
-                ],
-              ),
-          ],
-        ),
-      ],
+          if (pickup != null)
+            EGoMapMarker(
+              coordinate: pickup,
+              color: const Color(0xFFFFC928),
+              label: 'P',
+            ),
+          if (destination != null)
+            EGoMapMarker(
+              coordinate: destination,
+              color: const Color(0xFF142B45),
+              label: 'D',
+            ),
+        ],
+      ),
     );
   }
 }

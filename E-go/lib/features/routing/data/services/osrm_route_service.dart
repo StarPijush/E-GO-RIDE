@@ -1,26 +1,45 @@
 import 'dart:async';
 import 'dart:convert';
+import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
-import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart';
+import 'package:e_go/core/maps/ego_geo_bounds.dart';
 import 'package:e_go/core/mock_pricing.dart';
 import '../../domain/models/route_result.dart';
 import '../../domain/services/route_service.dart';
 
-/// OSRM-based routing service for live road routing.
-/// Cross-platform: fully compatible with Android, iOS, and Flutter Web.
+/// Development OSRM adapter. The public OSRM demo uses car routing and has no
+/// production SLA, so this adapter must not run in profile or release builds.
 class OsrmRouteService implements RouteService {
   OsrmRouteService({
-    this.baseUrl = 'https://router.project-osrm.org',
+    this.baseUrl = _configuredBaseUrl,
     this.timeout = const Duration(seconds: 4),
     http.Client? client,
   }) : _client = client ?? http.Client(),
-       _ownsClient = client == null;
+       _ownsClient = client == null {
+    if (!kDebugMode) {
+      throw StateError(
+        'OSRM demo routing is development-only. Configure the Go routing API for production.',
+      );
+    }
+  }
+
+  static const _configuredBaseUrl = String.fromEnvironment(
+    'EGO_OSRM_BASE_URL',
+    defaultValue: 'https://router.project-osrm.org',
+  );
+  static const _configVersion = String.fromEnvironment(
+    'EGO_ROUTING_CONFIG_VERSION',
+    defaultValue: '1',
+  );
 
   final String baseUrl;
   final Duration timeout;
   final http.Client _client;
   final bool _ownsClient;
+
+  @override
+  String get cacheIdentity => 'osrm:$baseUrl:$_configVersion';
 
   /// Closes the HTTP client if it was created internally.
   void dispose() {
@@ -44,12 +63,12 @@ class OsrmRouteService implements RouteService {
     );
 
     try {
-      final response = await _client.get(
-        url,
-        headers: {
-          'User-Agent': 'E-GO-Urban-Mobility/1.0 (Customer App)',
-        },
-      ).timeout(timeout);
+      final response = await _client
+          .get(
+            url,
+            headers: {'User-Agent': 'E-GO-Urban-Mobility/1.0 (Customer App)'},
+          )
+          .timeout(timeout);
 
       if (response.statusCode != 200) {
         throw http.ClientException(
@@ -73,10 +92,7 @@ class OsrmRouteService implements RouteService {
 
       final points = coordinates.map<LatLng>((coord) {
         final pair = coord as List;
-        return LatLng(
-          (pair[1] as num).toDouble(),
-          (pair[0] as num).toDouble(),
-        );
+        return LatLng((pair[1] as num).toDouble(), (pair[0] as num).toDouble());
       }).toList();
 
       if (points.isEmpty) {
@@ -87,7 +103,7 @@ class OsrmRouteService implements RouteService {
         geometry: points,
         distanceMeters: distance,
         durationSeconds: duration,
-        bounds: LatLngBounds.fromPoints(points),
+        bounds: EGoGeoBounds.fromPoints(points),
         isSuccess: true,
         providerName: 'OSRM ($profile)',
         timestamp: DateTime.now(),
