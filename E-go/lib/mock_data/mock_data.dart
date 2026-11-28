@@ -216,6 +216,10 @@ class SavedPlace {
     required this.icon,
     required this.type,
     this.coordinate,
+    this.userId,
+    this.isFavourite,
+    this.createdAt,
+    this.updatedAt,
   });
 
   final String id;
@@ -224,8 +228,16 @@ class SavedPlace {
   final IconData icon;
   final SavedPlaceType type;
   final LatLng? coordinate;
+  final String? userId;
+  final bool? isFavourite;
+  final DateTime? createdAt;
+  final DateTime? updatedAt;
 
   bool get isSet => coordinate != null;
+
+  bool get isFavouritePlace =>
+      isFavourite ??
+      (type == SavedPlaceType.home || type == SavedPlaceType.work);
 
   SavedPlace copyWith({
     String? id,
@@ -234,6 +246,10 @@ class SavedPlace {
     IconData? icon,
     SavedPlaceType? type,
     LatLng? coordinate,
+    String? userId,
+    bool? isFavourite,
+    DateTime? createdAt,
+    DateTime? updatedAt,
   }) {
     return SavedPlace(
       id: id ?? this.id,
@@ -242,6 +258,10 @@ class SavedPlace {
       icon: icon ?? this.icon,
       type: type ?? this.type,
       coordinate: coordinate ?? this.coordinate,
+      userId: userId ?? this.userId,
+      isFavourite: isFavourite ?? this.isFavourite,
+      createdAt: createdAt ?? this.createdAt,
+      updatedAt: updatedAt ?? this.updatedAt,
     );
   }
 }

@@ -67,6 +67,10 @@ class SavedPlacesStore {
         final lng = (map['lng'] as num?)?.toDouble();
         final typeStr = map['type'] as String?;
         final iconCode = map['iconCode'] as int?;
+        final userId = map['userId'] as String?;
+        final isFavourite = map['isFavourite'] as bool?;
+        final createdAtRaw = map['createdAt'] as String?;
+        final updatedAtRaw = map['updatedAt'] as String?;
 
         if (id == null || label == null) continue;
 
@@ -93,6 +97,14 @@ class SavedPlacesStore {
             icon: icon,
             type: type,
             coordinate: lat != null && lng != null ? LatLng(lat, lng) : null,
+            userId: userId,
+            isFavourite: isFavourite,
+            createdAt: createdAtRaw != null
+                ? DateTime.tryParse(createdAtRaw)
+                : null,
+            updatedAt: updatedAtRaw != null
+                ? DateTime.tryParse(updatedAtRaw)
+                : null,
           ),
         );
       }
@@ -112,6 +124,10 @@ class SavedPlacesStore {
           'lng': p.coordinate?.longitude,
           'type': p.type.name,
           'iconCode': p.icon.codePoint,
+          if (p.userId != null) 'userId': p.userId,
+          if (p.isFavourite != null) 'isFavourite': p.isFavourite,
+          if (p.createdAt != null) 'createdAt': p.createdAt!.toIso8601String(),
+          if (p.updatedAt != null) 'updatedAt': p.updatedAt!.toIso8601String(),
         }).toList(growable: false);
 
     await prefs.setString(storageKey, jsonEncode(list));
@@ -119,6 +135,10 @@ class SavedPlacesStore {
 
   Future<void> addPlace(SavedPlace place) async {
     final places = await load();
+    if (places.any((p) => p.id == place.id)) {
+      await updatePlace(place);
+      return;
+    }
     places.add(place);
     await save(places);
   }
@@ -135,6 +155,18 @@ class SavedPlacesStore {
   Future<void> deletePlace(String id) async {
     final places = await load();
     places.removeWhere((p) => p.id == id);
+    await save(places);
+  }
+
+  /// Restores a previously deleted [place] at [index] (or appends if omitted),
+  /// preventing duplicate entries with the same ID.
+  Future<void> restorePlace(SavedPlace place, {int? index}) async {
+    final places = await load();
+    places.removeWhere((p) => p.id == place.id);
+    final insertAt = index == null
+        ? places.length
+        : index.clamp(0, places.length);
+    places.insert(insertAt, place);
     await save(places);
   }
 }

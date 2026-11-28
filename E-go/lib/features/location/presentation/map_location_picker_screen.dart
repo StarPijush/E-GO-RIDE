@@ -25,11 +25,16 @@ class MapLocationPickerScreen extends StatefulWidget {
     super.key,
     required this.target,
     this.locationRepository,
+    this.commitToAppState = true,
   });
 
   final LocationSelectionTarget target;
 
   final LocationRepository? locationRepository;
+
+  /// Whether confirming writes the selected point directly to [AppState].
+  /// Set to false when picking a coordinate for Saved Places management.
+  final bool commitToAppState;
 
   @override
   State<MapLocationPickerScreen> createState() =>
@@ -239,11 +244,13 @@ class _MapLocationPickerScreenState extends State<MapLocationPickerScreen> {
     final candidate = _candidate;
     if (candidate == null || !isValidCoordinate(candidate.coordinate)) return;
 
-    final appState = context.read<AppState>();
-    if (_target.isPickup) {
-      appState.setPickupLocation(candidate);
-    } else {
-      appState.setDestinationLocation(candidate);
+    if (widget.commitToAppState) {
+      final appState = context.read<AppState>();
+      if (_target.isPickup) {
+        appState.setPickupLocation(candidate);
+      } else {
+        appState.setDestinationLocation(candidate);
+      }
     }
 
     Navigator.pop(

@@ -198,8 +198,11 @@ class EGoRouter {
           settings: settings,
         );
       case savedPlaces:
+        final args = settings.arguments;
         return MaterialPageRoute(
-          builder: (_) => const SavedPlacesScreen(),
+          builder: (_) => SavedPlacesScreen(
+            selectionTarget: args is LocationSelectionTarget ? args : null,
+          ),
           settings: settings,
         );
 
